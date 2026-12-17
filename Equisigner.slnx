@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Equisigner.Api/Equisigner.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Equisigner.Tests/Equisigner.Tests.csproj" />
+  </Folder>
+</Solution>
