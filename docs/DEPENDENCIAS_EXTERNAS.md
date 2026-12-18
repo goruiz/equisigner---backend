@@ -68,10 +68,11 @@ Sección `WEBHOOK_CONFIRMACION_FIRMA`: `PermitirHostsInternos` (false en QA/PRD;
 Si falta una credencial, el flujo que la necesita falla con un mensaje explícito (los envíos "best-effort" —notificaciones, redirecciones, CRM— registran el error y no interrumpen la operación principal).
 El worker consumidor de Service Bus (procesa `pre-firmar`) **no forma parte** de este proyecto.
 
-## 8. Parámetros de la API
+## 8. Parámetros de la API (y página pública de firma)
 
 | Clave | Uso |
 |---|---|
+| `Firma:UrlBasePaginaFirma` | URL base de la página pública de firma (p. ej. `https://firma.ejemplo.com/firmar/`). Si se informa, el enlace de las solicitudes individuales nuevas es `{base}{id}`; vacía = se usa la `Url` de la credencial `EQUISIGNERFIRMASIMPLE` + id (comportamiento heredado). Solo afecta a `POST /solicitud`. |
 | `Cors:OrigenesPermitidos` | Lista de orígenes permitidos (Development: `http://localhost:4200`). Vacío = ninguno. |
 | `Swagger:Habilitado` | Publica `/swagger` (por defecto `true`). |
 | `Limites:MaxTamanoCuerpoBytes` | Tamaño máximo de petición/multipart (def. 200 MB; PDFs y Excel de carga masiva). |

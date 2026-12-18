@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -35,6 +36,7 @@ public sealed class EquisignerApiFactory : WebApplicationFactory<Program>
                 ["Hangfire:Almacenamiento"] = "InMemory",
                 ["Desarrollo:AplicarMigraciones"] = "false",
                 ["Desarrollo:Sembrar"] = "false",
+                ["Desarrollo:FirmaLocal:Habilitado"] = "false",
                 ["Gotenberg:Url"] = "http://localhost:3000"
             }));
 
@@ -66,5 +68,6 @@ public sealed class FabricaInMemory(string nombreBase) : IFabricaContextoBaseDat
 /// <summary>Contexto de Equisigner sobre EF Core InMemory.</summary>
 public sealed class ContextoInMemory(string nombreBase) : BddEquisignerContext
 {
-    protected override void OnConfiguring(DbContextOptionsBuilder opciones) => opciones.UseInMemoryDatabase(nombreBase);
+    protected override void OnConfiguring(DbContextOptionsBuilder opciones) => opciones.UseInMemoryDatabase(nombreBase)
+            .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
 }

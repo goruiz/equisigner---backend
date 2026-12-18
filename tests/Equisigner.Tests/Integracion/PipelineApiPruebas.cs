@@ -81,8 +81,8 @@ public sealed class PipelineApiPruebas : IDisposable
 
         var nombres = entradas.Select(e => e.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName).Where(n => n is not null).ToList();
         Assert.Equal(nombres.Count, nombres.Distinct().Count());
-        // 72 rutas migradas del origen + GET /api/equisigner/aplicacion (documentado pero sin mapear en el origen) + /health.
-        Assert.Equal(73, entradas.Count(e => e.RoutePattern.RawText!.StartsWith("/api/", StringComparison.Ordinal)));
+        // 72 rutas migradas del origen + GET /api/equisigner/aplicacion (documentado pero sin mapear en el origen) + 4 de firma-publica (pagina publica de firma) + /health.
+        Assert.Equal(77, entradas.Count(e => e.RoutePattern.RawText!.StartsWith("/api/", StringComparison.Ordinal)));
     }
 
     [Fact]

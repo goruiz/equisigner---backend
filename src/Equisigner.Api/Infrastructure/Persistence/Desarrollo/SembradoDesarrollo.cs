@@ -25,6 +25,9 @@ public sealed class DesarrolloOpciones
 
     /// <summary>Correo del usuario administrador de desarrollo (el frontend lo usa por defecto).</summary>
     public string EmailAdministrador { get; set; } = "admin@equisigner.example";
+
+    /// <summary>Siembra de credenciales, plantillas y entidades para probar la firma y el correo en local (ver <c>docs/PRUEBA_FIRMA_LOCAL.md</c>).</summary>
+    public FirmaLocalOpciones FirmaLocal { get; set; } = new();
 }
 
 /// <summary>
@@ -40,7 +43,7 @@ public static class SembradoDesarrollo
             return;
 
         var opciones = app.Services.GetRequiredService<IOptions<DesarrolloOpciones>>().Value;
-        if (!opciones.AplicarMigraciones && !opciones.Sembrar)
+        if (!opciones.AplicarMigraciones && !opciones.Sembrar && !opciones.FirmaLocal.Habilitado)
             return;
 
         await using var ambito = app.Services.CreateAsyncScope();
@@ -60,6 +63,9 @@ public static class SembradoDesarrollo
 
             if (opciones.Sembrar)
                 await SembrarAsync(db, almacen, opciones.EmailAdministrador, logger);
+
+            if (opciones.FirmaLocal.Habilitado)
+                await SembradoFirmaLocal.SembrarAsync(db, opciones.FirmaLocal, logger);
         }
         catch (Exception ex)
         {
@@ -109,6 +115,13 @@ public static class SembradoDesarrollo
 
     private static async Task SembrarCatalogosAsync(BddEquisignerContext db)
     {
+        await SembrarCatalogosBaseAsync(db);
+        await SembrarEntidadesEjemploAsync(db);
+    }
+
+    /// <summary>Estados y tipos imprescindibles para crear, firmar y rechazar solicitudes. Idempotente.</summary>
+    internal static async Task SembrarCatalogosBaseAsync(BddEquisignerContext db)
+    {
         var ahora = FechaEcuador.Ahora;
 
         foreach (var (idLegacy, descripcion) in new (long, string)[]
@@ -133,7 +146,12 @@ public static class SembradoDesarrollo
             if (!await db.Tipos.AnyAsync(t => t.IdLegacy == idLegacy))
                 db.Tipos.Add(new TipoEntidad { Id = Guid.NewGuid(), IdLegacy = idLegacy, Descripcion = descripcion, FechaCreacion = ahora });
         }
+        await db.SaveChangesAsync();
+    }
 
+    private static async Task SembrarEntidadesEjemploAsync(BddEquisignerContext db)
+    {
+        var ahora = FechaEcuador.Ahora;
         var aplicacion = await db.Aplicaciones.FirstOrDefaultAsync(a => a.Descripcion == "Aplicación de ejemplo");
         if (aplicacion is null)
         {

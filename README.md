@@ -102,6 +102,7 @@ Para bases ya existentes (migradas con el historial antiguo) vea [`docs/DECISION
 | [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md) | Estructura, capas, pipeline, convenciones, módulo Gestión y cómo añadir un módulo. |
 | [`docs/GESTION.md`](docs/GESTION.md) | Módulo Gestión: esquema de tablas, endpoints `/Gestion/*` ↔ casos de uso, datos de desarrollo y suposiciones. |
 | [`docs/DEPENDENCIAS_EXTERNAS.md`](docs/DEPENDENCIAS_EXTERNAS.md) | Sistemas externos y variables de configuración de cada uno. |
+| [`docs/PRUEBA_FIRMA_LOCAL.md`](docs/PRUEBA_FIRMA_LOCAL.md) | Probar de punta a punta la firma y el correo en local (simulador de Eclisoft, SMTP, endpoints públicos `firma-publica`). |
 | [`docs/FUNCIONALIDADES_MIGRADAS.md`](docs/FUNCIONALIDADES_MIGRADAS.md) | Endpoints migrados y elementos omitidos (con motivo). |
 | [`docs/DECISIONES.md`](docs/DECISIONES.md) | Decisiones de diseño, desviaciones y limitaciones/pendientes. |
 | [`docs/modulos/`](docs/modulos) | Notas funcionales detalladas por módulo (heredadas; ver aviso en su README). |

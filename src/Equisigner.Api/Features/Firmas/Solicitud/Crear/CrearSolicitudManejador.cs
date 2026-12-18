@@ -41,7 +41,8 @@ public class CrearSolicitudManejador(
     EnviarRedireccionCrmManejador enviarRedireccionCrmManejador,
     EnviarNotificacionCrmEventosManejador enviarNotificacionCrmEventosManejador,
     ILogger<CrearSolicitudManejador> logger,
-    IAlmacenDocumentos almacenDocumentos)
+    IAlmacenDocumentos almacenDocumentos,
+    Microsoft.Extensions.Options.IOptions<Equisigner.Features.Firmas.FirmaPublica.FirmaPublicaOpciones>? opcionesFirma = null)
 {
     /// <summary>
     /// Equivalente a modeloCatalogoCredenciales.Buscar("EQUISIGNERFIRMASIMPLE") del legacy: la
@@ -173,7 +174,8 @@ public class CrearSolicitudManejador(
                 IngresoGestorDocumental = 0,
                 SignUuid = string.Empty,
                 DocId = string.Empty,
-                UrlFirma = (credencialFirmaSimple.Url ?? string.Empty) + guid,
+                // Con Firma:UrlBasePaginaFirma configurada el enlace apunta a la pagina publica de firma; sin ella, comportamiento heredado.
+                UrlFirma = Equisigner.Features.Firmas.FirmaPublica.ConstructorUrlFirma.Construir(credencialFirmaSimple.Url, opcionesFirma?.Value.UrlBasePaginaFirma, guid),
                 MotivoRechazo = string.Empty,
                 SolicitudValida = 0,
                 // Equivalente a "generarFirma.EmailNotificantes.Replace("\n","").Replace("\r","").Trim()" del legacy.

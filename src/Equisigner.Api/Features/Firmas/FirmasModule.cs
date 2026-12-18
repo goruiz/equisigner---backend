@@ -17,6 +17,7 @@ using Equisigner.Features.Firmas.Cliente.ObtenerClientePorIdentificacion;
 using Equisigner.Features.Firmas.Cliente.ObtenerTodosClientes;
 using Equisigner.Features.Firmas.Cliente.SincronizarClienteDesdeMicroservicio;
 using Equisigner.Features.Firmas.Entidad.ObtenerTodosEntidades;
+using Equisigner.Features.Firmas.FirmaPublica;
 using Equisigner.Features.Firmas.Estado.ObtenerTodosEstados;
 using Equisigner.Features.Firmas.EtlMigracionDatos.ConsultarDiagnostico;
 using Equisigner.Features.Firmas.EtlMigracionDatos.MigrarDatos;
@@ -84,6 +85,8 @@ public static class FirmasModule
     {
         services.AddOptions<WebhookConfirmacionFirmaOpciones>()
             .Bind(configuracion.GetSection(WebhookConfirmacionFirmaOpciones.Seccion));
+
+        services.AddOptions<FirmaPublicaOpciones>().Bind(configuracion.GetSection(FirmaPublicaOpciones.Seccion));
 
         services.AddScoped<ICatalogoCredencialesQueryService, CatalogoCredencialesQueryService>();
 
@@ -205,6 +208,9 @@ public static class FirmasModule
         grupoSolicitudDetalle.MapReenviarSolicitudDetallePuntoEntrada();
         grupoSolicitudDetalle.MapFirmarSolicitudDetallePuntoEntrada();
         grupoSolicitudDetalle.MapEnviarSolicitudDetallePuntoEntrada();
+
+        var grupoFirmaPublica = api.MapGroup("/equisigner/firma-publica").WithTags("Equisigner - Firma publica");
+        grupoFirmaPublica.MapFirmaPublicaPuntoEntrada();
 
         var grupoDocumento = api.MapGroup("/equisigner/documento").WithTags("Equisigner - Documento");
         grupoDocumento.MapObtenerDocumentosPorSolicitudPuntoEntrada();
