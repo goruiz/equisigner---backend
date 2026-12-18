@@ -69,6 +69,6 @@ POST /api/equisigner/firma-publica/{id}/rechazar   { "motivo": "..." }
 
 ## Limitaciones y hallazgos
 - **El simulador NO sustituye pruebas con Eclisoft real**: no valida certificados ni formatos de posición, el OTP es fijo y la "firma" es una marca.
-- **PDFsharp 6.5.1 y la creación de solicitudes**: en la verificación realizada, `POST /api/equisigner/solicitud` con `archivo` falló en `CrearSolicitudValidador.EsPdfValido` con `PdfSharpLicenseException: The loaded license is not valid`, antes de crear nada. Es previo a estos cambios (el paquete es AGPL y exige licencia/configuración válida). Hasta resolverlo (licencia de PDFsharp o paquete compatible) no se puede crear solicitudes con PDF por la API; la verificación E2E insertó la solicitud y su documento directamente en la base con la misma forma que genera `Crear`.
+- **PDFsharp**: se fijó en 6.2.4 (D-26) porque 6.5.1 exigía licencia y rompía `POST /api/equisigner/solicitud`. La creación de solicitudes con PDF queda cubierta por `ValidacionPdfPruebas`; la verificación E2E original insertó la solicitud directo en la base antes de este arreglo.
 - Sin SMTP real no se verificó la **entrega** de correos, solo el intento y la tolerancia al fallo.
 - Sin autenticación (decisión D-03): el firmante se identifica solo por el GUID del enlace.
