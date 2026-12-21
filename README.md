@@ -4,7 +4,7 @@ API REST de **Equisigner** (firma electrónica de documentos): solicitudes de fi
 integración con el proveedor de firma Eclisoft, notificaciones por correo, redirecciones/webhooks hacia sistemas satélite,
 carga masiva de firmas desde Excel y motor ETL de migración desde la base de datos legacy.
 
-- **Plataforma:** .NET 11 (`net11.0`), ASP.NET Core Minimal APIs, EF Core 11 (SQL Server), Hangfire, FluentValidation.
+- **Plataforma:** .NET 10 (`net10.0`), ASP.NET Core Minimal APIs, EF Core 10 (SQL Server), Hangfire, FluentValidation.
 - **Arquitectura:** Vertical Slice (un caso de uso = una carpeta con Manejador, PuntoEntrada, DTO y Validador). Ver [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md).
 - **Estado:** Fases A (módulos **Firmas** y **Firma Masiva**) y B (módulo **Gestión**: usuarios con permiso, grupos y fachada `/Gestion/*` que consume el frontend) completas. Ver [`docs/GESTION.md`](docs/GESTION.md).
 - **Estado vivo del proyecto:** [`docs/ESTADO_PROYECTO.md`](docs/ESTADO_PROYECTO.md) (leer primero).
@@ -22,7 +22,7 @@ docs/                        Documentación (arquitectura, dependencias externas
 
 ## Requisitos
 
-- SDK de .NET 11 (`dotnet --version` >= 11.0.100).
+- SDK de .NET 10 (`dotnet --version` >= 10.0.100).
 - SQL Server (LocalDB, contenedor o instancia remota) para ejecutar contra una base real. **No es necesario** para compilar, probar ni para que la API arranque en `Development`.
 - Opcional: [Gotenberg](https://gotenberg.dev) (`docker run -p 3000:3000 gotenberg/gotenberg:8`) para la conversión HTML a PDF.
 
