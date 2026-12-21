@@ -7,6 +7,7 @@ carga masiva de firmas desde Excel y motor ETL de migración desde la base de da
 - **Plataforma:** .NET 11 (`net11.0`), ASP.NET Core Minimal APIs, EF Core 11 (SQL Server), Hangfire, FluentValidation.
 - **Arquitectura:** Vertical Slice (un caso de uso = una carpeta con Manejador, PuntoEntrada, DTO y Validador). Ver [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md).
 - **Estado:** Fases A (módulos **Firmas** y **Firma Masiva**) y B (módulo **Gestión**: usuarios con permiso, grupos y fachada `/Gestion/*` que consume el frontend) completas. Ver [`docs/GESTION.md`](docs/GESTION.md).
+- **Estado vivo del proyecto:** [`docs/ESTADO_PROYECTO.md`](docs/ESTADO_PROYECTO.md) (leer primero).
 - **Seguridad:** por decisión del proyecto, la API **no tiene autenticación por ahora**. Ver [`docs/DECISIONES.md`](docs/DECISIONES.md) (D-03). No exponerla a redes no confiables hasta habilitarla.
 
 ## Estructura
