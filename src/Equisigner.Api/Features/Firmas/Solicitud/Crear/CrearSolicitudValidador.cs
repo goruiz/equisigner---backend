@@ -83,9 +83,9 @@ public class CrearSolicitudValidador : AbstractValidator<CrearSolicitudSolicitud
             using var documento = PdfReader.Open(contenido, PdfDocumentOpenMode.Import);
             return true;
         }
-        catch (Exception excepcion) when (excepcion is PdfReaderException
-            or ArgumentException or InvalidOperationException or IOException)
+        catch (Exception)
         {
+            // PDFsharp lanza tipos distintos (incluido System.Exception) según cómo esté corrupto el archivo: cualquier fallo de lectura = PDF inválido.
             return false;
         }
     }

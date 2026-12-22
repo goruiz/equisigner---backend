@@ -39,6 +39,10 @@ public class ValidacionPdfPruebas
         => Assert.False(CrearSolicitudValidador.EsPdfValido(Encoding.ASCII.GetBytes("esto no es un pdf")));
 
     [Fact]
+    public void EsPdfValido_PdfSinTablaXref_DevuelveFalseSinLanzar()
+        => Assert.False(CrearSolicitudValidador.EsPdfValido(Encoding.ASCII.GetBytes("%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n")));
+
+    [Fact]
     public void EsPdfValido_Vacio_DevuelveFalse()
         => Assert.False(CrearSolicitudValidador.EsPdfValido([]));
 }
