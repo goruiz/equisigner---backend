@@ -3,7 +3,7 @@ using Equisigner.Infrastructure.Persistence;
 
 namespace Equisigner.Features.Firmas.Solicitud.SolicitudDetalle.BuscarSolicitudDetalle;
 
-/// <summary>Lista los firmantes (SolicitudDetalle) de una Solicitud, ordenados por Orden, equivalente al legacy "Buscar/Completo".</summary>
+/// <summary>Lista los firmantes (SolicitudDetalle) de una Solicitud, ordenados por Orden.</summary>
 public class BuscarSolicitudDetalleManejador(IFabricaContextoBaseDatos fabricaContexto)
 {
     public async Task<IEnumerable<BuscarSolicitudDetalleRespuestaDto>> EjecutarAsync(Guid solicitudId)

@@ -245,13 +245,20 @@ public partial class BddEquisignerContext : DbContext
                 .HasDatabaseName("IX_LoteFirmaMasivaDetalle_SolicitudId");
         });
 
+        // Catálogos imprescindibles para operar: forman parte de la migración inicial (ids fijos, idempotente).
+        var fechaSiembra = new DateTime(2026, 1, 1);
+        modelBuilder.Entity<EstadoEntidad>().HasData(CodigosCatalogo.Estados.Todos.Select(e => new EstadoEntidad
+            { Id = e.Id, Codigo = e.Codigo, Descripcion = e.Descripcion, Activo = true, FechaCreacion = fechaSiembra }));
+        modelBuilder.Entity<TipoEntidad>().HasData(CodigosCatalogo.Tipos.Todos.Select(t => new TipoEntidad
+            { Id = t.Id, Codigo = t.Codigo, Descripcion = t.Descripcion, Activo = true, FechaCreacion = fechaSiembra }));
+
         // Gestión
         modelBuilder.Entity<PermisoVisualizacion>(b =>
         {
             // Siembra idempotente: forma parte de la migración (InsertData) y del modelo; no se duplica al reaplicar.
             b.HasData(
-                new PermisoVisualizacion { Id = ConstantesLegacy.PermisosDeVisualizacion.Normal, Descripcion = PermisoVisualizacion.DescripcionVisualizador },
-                new PermisoVisualizacion { Id = ConstantesLegacy.PermisosDeVisualizacion.Administrador, Descripcion = PermisoVisualizacion.DescripcionAdministrador });
+                new PermisoVisualizacion { Id = ConstantesNegocio.PermisosDeVisualizacion.Normal, Descripcion = PermisoVisualizacion.DescripcionVisualizador },
+                new PermisoVisualizacion { Id = ConstantesNegocio.PermisosDeVisualizacion.Administrador, Descripcion = PermisoVisualizacion.DescripcionAdministrador });
         });
 
         modelBuilder.Entity<UsuarioEntidad>(b =>

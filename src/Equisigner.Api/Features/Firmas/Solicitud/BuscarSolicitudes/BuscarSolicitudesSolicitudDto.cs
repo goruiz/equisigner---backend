@@ -1,6 +1,6 @@
 namespace Equisigner.Features.Firmas.Solicitud.BuscarSolicitudes;
 
-/// <summary>Filtros opcionales de busqueda de solicitudes, equivalente al legacy "GetByFilters" / "Buscar/Completo".</summary>
+/// <summary>Filtros opcionales de busqueda de solicitudes.</summary>
 public class BuscarSolicitudesSolicitudDto
 {
     public Guid? EstadoId { get; set; }

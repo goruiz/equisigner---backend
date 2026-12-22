@@ -44,7 +44,7 @@ internal static class RutasFirmaMasiva
     }
 
     /// <summary>
-    /// Resuelve la carpeta OUT (Raiz o Raiz_linux + RutaSalida) y la crea si no existe, como el legacy.
+    /// Resuelve la carpeta OUT (Raiz o Raiz_linux + RutaSalida) y la crea si no existe.
     /// La ruta debe ser relativa, sin "." ni "..", y quedar dentro de la raíz.
     /// </summary>
     internal static string ObtenerCarpetaSalida(FirmaMasivaOpciones opciones, string rutaSalida)

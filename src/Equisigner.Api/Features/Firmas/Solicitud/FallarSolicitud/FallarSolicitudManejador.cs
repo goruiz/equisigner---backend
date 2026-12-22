@@ -9,10 +9,9 @@ using Equisigner.Core.Utilitarios;
 namespace Equisigner.Features.Firmas.Solicitud.FallarSolicitud;
 
 /// <summary>
-/// Equivalente al legacy <c>Solicitud.Fallida(ViewModels.ErrorFirma)</c> (Modelos/Solicitud.cs):
-/// marca la solicitud original como valida, crea una nueva solicitud hija con estado "Fallido"
+/// Marca la solicitud original como valida, crea una nueva solicitud hija con estado "Fallido"
 /// (IdDependiente apuntando a la original) y ejecuta la redireccion best-effort hacia la
-/// aplicacion cliente y hacia los sub-sistemas CRM configurados.
+/// aplicacion cliente y hacia los sistemas CRM configurados.
 /// </summary>
 public class FallarSolicitudManejador(
     IFabricaContextoBaseDatos fabricaContexto,
@@ -33,25 +32,13 @@ public class FallarSolicitudManejador(
 
         try
         {
-            var solicitudOriginal = await dbContext.Solicitudes
-                .FirstOrDefaultAsync(s => s.Id == solicitud.Guid);
+            var solicitudOriginal = await dbContext.Solicitudes.FirstOrDefaultAsync(s => s.Id == solicitud.SolicitudId)
+                ?? throw new NotFoundAppException("Solicitud", solicitud.SolicitudId);
 
-            if (solicitudOriginal is null)
-                throw new NotFoundAppException("Solicitud", solicitud.Guid);
+            var entidad = await dbContext.EntidadesFirma.FirstOrDefaultAsync(e => e.Id == solicitud.EntidadId)
+                ?? throw new NotFoundAppException($"No se encontro la entidad '{solicitud.EntidadId}'.");
 
-            var entidad = await dbContext.EntidadesFirma
-                .FirstOrDefaultAsync(e => e.IdLegacy == solicitud.EntidadId);
-
-            if (entidad is null)
-                throw new ValidacionAppException($"No se encontro la Entidad con Id '{solicitud.EntidadId}'.");
-
-            var estadoFallidoId = await dbContext.Estados
-                .Where(e => e.IdLegacy == ConstantesLegacy.Estados.Fallido)
-                .Select(e => e.Id)
-                .FirstOrDefaultAsync();
-
-            if (estadoFallidoId == Guid.Empty)
-                throw new NotFoundAppException("Estado 'Fallido' no encontrado en la correlacion de estados.");
+            var estadoFallidoId = await dbContext.ObtenerEstadoIdAsync(CodigosCatalogo.Estados.Fallido);
 
             solicitudOriginal.SolicitudValida = 1;
 
@@ -61,7 +48,7 @@ public class FallarSolicitudManejador(
                 EstadoId = estadoFallidoId,
                 EntidadId = entidad.Id,
                 Codigo = solicitud.Codigo,
-                IdDependiente = solicitud.Guid,
+                IdDependiente = solicitud.SolicitudId,
                 Identificacion = solicitud.Identificacion,
                 Email = solicitud.Email,
                 Celular = solicitud.Celular,
@@ -76,7 +63,7 @@ public class FallarSolicitudManejador(
                 Usuario = solicitudOriginal.Usuario
             };
 
-            await dbContext.Solicitudes.AddAsync(nuevaSolicitud);
+            dbContext.Solicitudes.Add(nuevaSolicitud);
             await dbContext.SaveChangesAsync();
             await transaccion.CommitAsync();
 
@@ -90,14 +77,14 @@ public class FallarSolicitudManejador(
                 Resultado = "Fallido"
             });
 
-            await enviarRedireccionCrmManejador.EjecutarParaSolicitudAsync(dbContext, entidad, nuevaSolicitud, ConstantesLegacy.Estados.Fallido);
+            await enviarRedireccionCrmManejador.EjecutarParaSolicitudAsync(dbContext, entidad, nuevaSolicitud, CodigosCatalogo.Estados.Fallido);
 
             return new FallarSolicitudRespuestaDto
             {
                 Id = nuevaSolicitud.Id,
-                IdDependiente = nuevaSolicitud.IdDependiente,
+                SolicitudOriginalId = solicitud.SolicitudId,
                 Identificacion = nuevaSolicitud.Identificacion,
-                MotivoRechazo = nuevaSolicitud.MotivoRechazo ?? string.Empty,
+                Error = nuevaSolicitud.MotivoRechazo ?? string.Empty,
                 FechaIngreso = nuevaSolicitud.FechaIngreso,
                 FechaVigencia = nuevaSolicitud.FechaVigencia
             };

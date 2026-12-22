@@ -1,62 +1,35 @@
 using Microsoft.EntityFrameworkCore;
+using Equisigner.Core.Excepciones;
+using Equisigner.Core.Utilitarios;
+using Equisigner.Features.Firmas.Solicitud.BuscarSolicitudUnicaSinDocumento;
 using Equisigner.Features.Firmas.Solicitud.BuscarUltimoEstadoSolicitud;
-using Equisigner.Features.Firmas.Solicitud.ObtenerSolicitudPorGuid;
 using Equisigner.Infrastructure.AlmacenDocumentos;
 using Equisigner.Infrastructure.Persistence;
 
 namespace Equisigner.Features.Firmas.Solicitud.BuscarUltimoEstadoGuidSolicitud;
 
 /// <summary>
-/// Equivalente al legacy <c>Solicitud.BuscarUltimoEstadoGuid(Guid)</c>: busca por <c>IdDependiente</c> la
-/// solicitud Firmada (6) o Rechazada (5, por IdLegacy) de mayor vigencia, con documentos y cliente.
+/// Busca por <c>IdDependiente</c> la solicitud Firmada o Rechazada de mayor vigencia, con documentos y cliente.
+/// Lanza <see cref="NotFoundAppException"/> si no hay resultado.
 /// </summary>
 public class BuscarUltimoEstadoGuidSolicitudManejador(IFabricaContextoBaseDatos fabricaContexto, IAlmacenDocumentos almacenDocumentos)
 {
-    private const long EstadoRechazadoLegacy = 5;
-    private const long EstadoFirmadoLegacy = 6;
+    private static readonly string[] CodigosEstadoFinal = [CodigosCatalogo.Estados.Firmado, CodigosCatalogo.Estados.Rechazado];
 
-    public async Task<RespuestaEnvelopeDto<BuscarUltimoEstadoSolicitudDatosDto>> EjecutarAsync(Guid guid, CancellationToken cancellationToken = default)
+    public async Task<BuscarUltimoEstadoSolicitudRespuestaDto> EjecutarAsync(Guid guid, CancellationToken cancellationToken = default)
     {
-        try
-        {
-            await using var dbContext = await fabricaContexto.CrearDbContextEquisignerAsync();
+        await using var dbContext = await fabricaContexto.CrearDbContextEquisignerAsync();
 
-            var solicitud = await dbContext.Solicitudes
-                .AsNoTracking()
-                .Include(x => x.Estado)
-                .Include(x => x.Entidad)
-                .Include(x => x.SubEntidad)
-                .Where(x => x.IdDependiente == guid
-                    && (x.Estado!.IdLegacy == EstadoFirmadoLegacy || x.Estado!.IdLegacy == EstadoRechazadoLegacy)
-                    && dbContext.Clientes.Any(c => c.Identificacion == x.Identificacion))
-                .OrderByDescending(x => x.FechaVigencia)
-                .FirstOrDefaultAsync(cancellationToken);
+        var solicitud = await dbContext.Solicitudes
+            .AsNoTracking()
+            .Where(s => s.IdDependiente == guid
+                && CodigosEstadoFinal.Contains(s.Estado!.Codigo)
+                && dbContext.Clientes.Any(c => c.Identificacion == s.Identificacion))
+            .OrderByDescending(s => s.FechaVigencia)
+            .Select(BuscarSolicitudUnicaSinDocumentoManejador.Proyeccion)
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new NotFoundAppException("No se encontró una solicitud firmada o rechazada con el código indicado.");
 
-            if (solicitud is null)
-            {
-                return new RespuestaEnvelopeDto<BuscarUltimoEstadoSolicitudDatosDto>
-                {
-                    Codigo = 500,
-                    Mensaje = "No se encontraron datos con el código de solicitud",
-                    Datos = null
-                };
-            }
-
-            return new RespuestaEnvelopeDto<BuscarUltimoEstadoSolicitudDatosDto>
-            {
-                Codigo = 200,
-                Mensaje = "Éxito",
-                Datos = await BuscarUltimoEstadoSolicitudMapeo.ConstruirAsync(dbContext, almacenDocumentos, solicitud, false, cancellationToken)
-            };
-        }
-        catch (Exception e)
-        {
-            return new RespuestaEnvelopeDto<BuscarUltimoEstadoSolicitudDatosDto>
-            {
-                Codigo = 500,
-                Mensaje = "Error Consultar Solicitud: " + e.Message,
-                Datos = null
-            };
-        }
+        return await BuscarUltimoEstadoSolicitudMapeo.ConstruirAsync(dbContext, almacenDocumentos, solicitud, cancellationToken);
     }
 }

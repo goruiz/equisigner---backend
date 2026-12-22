@@ -7,18 +7,18 @@ Guía para recorrer el flujo completo (crear solicitud, abrir el enlace, firmar 
 | Pieza | Qué es | Ubicación |
 |---|---|---|
 | API | Backend (Development, LocalDB) | `src/Equisigner.Api` |
-| Página de firma | Frontend Angular, ruta pública `/firmar/:guid` | repo `equisigner - Frontend` |
+| Página de firma | Frontend Angular, ruta pública `/firmar/:guid` | repo `equisigner---frontend` |
 | Eclisoft simulado | Mínima API que imita las 7 llamadas de Eclisoft | `tools/EclisoftSimulado` |
 | SMTP | **Servidor real con TLS** (no hay simulador de correo) | externo |
 
 ## 1. Qué siembra el arranque en Development
 Con `Desarrollo:FirmaLocal:Habilitado=true` (activo en `appsettings.Development.json`; ponerlo en `false` para desactivarlo) la API inserta, de forma idempotente y solo en Development, en `Equisigner.CatalogoCredencial`:
 
-- Credenciales `ECLISOFT*` (autenticación, autenticación OTP, crear solicitud, subir documento, subir imagen, generar OTP, firmar, consultar firmado) apuntando por defecto al simulador (`http://localhost:5291`).
+- Credenciales `ECLISOFT*` (autenticación, autenticación OTP, crear solicitud, subir documento, subir imagen, generar OTP, firmar, consultar firmado) apuntando por defecto al simulador (`http://localhost:5290`).
 - `EQUISIGNERFIRMASIMPLE` con la URL de la página de firma (`http://localhost:4200/firmar/`).
 - `ENVIOCORREOELECTRONICO` **solo si** configura `Smtp:Host` (ver paso 3). Sin él no hay correos, pero el resto del flujo funciona (los envíos son best-effort).
 - Las 5 plantillas `PLANTILLACORREOELECTRONICO{SOLICITUD,FIRMADO,RECHAZADO,NOTIFICANTES,NOTIFICANTESEXITO}` con HTML genérico. Marcadores que reemplaza el código: `[NOMBRECLIENTE]`, `[ENTIDAD]`, `[DETALLE]` (texto de la entidad), `[LINK]` (enlace; vacío en firmado/rechazado), `[EMAIL]`, `[EMAILSOLICITANTE]` (destinatario), `[USUARIO]` (código de la solicitud).
-- La aplicación "Pruebas de firma local" (IdLegacy 9001) y dos entidades: **9001 "Contrato de prueba"** (sin OTP) y **9002 "Contrato de prueba con OTP"**. Para pruebas de certificado no hace falta ninguna fila: el flujo no consulta la tabla `Certificado`.
+- La aplicación "Pruebas de firma local" y dos entidades: **"Contrato de prueba"** (`Codigo` `PRUEBA_SIN_OTP`, sin OTP) y **"Contrato de prueba con OTP"** (`PRUEBA_CON_OTP`). Sus `Guid` salen de `GET /api/equisigner/entidad` (campo `codigo`). Además se asegura el catálogo base de estados y tipos. Para pruebas de certificado no hace falta ninguna fila: el flujo no consulta la tabla `Certificado`.
 
 No sobrescribe filas existentes salvo que active `Desarrollo:FirmaLocal:Sobrescribir=true` (útil al cambiar de simulador a Eclisoft real).
 
@@ -40,20 +40,20 @@ Eclisoft **real**: defina `Desarrollo:FirmaLocal:Eclisoft:Usuario`, `:Contrasena
 
 ## 3. Arranque
 ```powershell
-# Terminal 1: simulador (http://localhost:5291; variables ECLISOFT_SIMULADO_URL / _USUARIO / _CONTRASENA / _OTP)
+# Terminal 1: simulador (http://localhost:5290; variables ECLISOFT_SIMULADO_URL / _USUARIO / _CONTRASENA / _OTP)
 dotnet run --project tools/EclisoftSimulado
 # Terminal 2: API (https://localhost:7164)
 dotnet run --project src/Equisigner.Api --launch-profile https
 # Terminal 3: frontend (http://localhost:4200)
-cd "../equisigner - Frontend"; npm start
+cd "../equisigner---frontend"; npm start
 ```
 CORS ya permite `http://localhost:4200`. El enlace de las solicitudes nuevas sale de `Firma:UrlBasePaginaFirma` (`http://localhost:4200/firmar/` en Development).
 
 ## 4. Crear una solicitud
-`POST /api/equisigner/solicitud` (Swagger) con, por ejemplo: `entidad: 9001`, `identificacion`, `email`, `celular`, `codigo`, `envioLink: 1` (envía el correo con el enlace), `emailNotificantes` opcional, `archivo: ["<PDF en Base64>"]` y `cliente: { identificacion, nombres, apellidoPaterno, ... }` (`identificacion` es obligatoria dentro de `cliente`). La respuesta trae `datos.urlFirma` = `http://localhost:4200/firmar/{id}`.
+`POST /api/equisigner/solicitud` (Swagger) con, por ejemplo: `entidadId: "<Guid de la entidad PRUEBA_SIN_OTP>"`, `identificacion`, `email`, `celular`, `codigo`, `envioLink: 1` (envía el correo con el enlace), `emailNotificantes` opcional, `archivo: ["<PDF en Base64>"]` y, opcionalmente, `cliente: { identificacion, nombres, apellidoPaterno, ... }` (`identificacion` es obligatoria dentro de `cliente`). Responde 201 con la solicitud creada (sin sobre): `urlFirma` = `http://localhost:4200/firmar/{id}`. Los errores salen como 400/404 con `{ mensaje }`. Si la credencial `MICROSERVICIOSCONSULTARCLIENTE` no está sembrada, la creación continúa con los datos recibidos y registra un aviso.
 
 ## 5. Firmar
-Abra `urlFirma` (o el enlace recibido por correo): revise el PDF, confirme y firme (con la entidad 9002 se pide un código de 4 a 8 dígitos; el simulador acepta cualquiera, y el flujo firma con el OTP de la credencial). También se puede por HTTP:
+Abra `urlFirma` (o el enlace recibido por correo): revise el PDF, confirme y firme (con la entidad `PRUEBA_CON_OTP` se pide un código de 4 a 8 dígitos; el simulador acepta cualquiera, y el flujo firma con el OTP de la credencial). También se puede por HTTP:
 
 ```
 GET  /api/equisigner/firma-publica/{id}                      -> estado, datos enmascarados, documentos

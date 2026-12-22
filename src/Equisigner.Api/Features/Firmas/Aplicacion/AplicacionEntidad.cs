@@ -5,8 +5,7 @@ using Equisigner.Core.Dominio;
 namespace Equisigner.Features.Firmas.Aplicacion;
 
 /// <summary>
-/// Catálogo de aplicaciones migrado desde el sistema legacy Equisigner. Solo lectura desde la
-/// API; se mantiene sincronizado vía el motor ETL de <see cref="EtlMigracionDatos"/>.
+/// Catálogo de aplicaciones cliente de Equisigner. Solo lectura desde la API.
 /// </summary>
 [Table("Aplicacion", Schema = "Equisigner")]
 public class AplicacionEntidad : ISoftDelete, IAuditable
@@ -14,12 +13,8 @@ public class AplicacionEntidad : ISoftDelete, IAuditable
     [Key]
     public Guid Id { get; set; }
 
-    /// <summary>
-    /// Identificador legacy (long, tabla <c>dbo.Aplicacion</c> del sistema Equisigner original).
-    /// Nulo para registros creados directamente en destino. Reemplaza a la extinta tabla de
-    /// correlacion <c>AplicacionCorrelacionId</c>.
-    /// </summary>
-    public long? IdLegacy { get; set; }
+    /// <summary>Código con el que los sistemas externos (CRM) identifican a la aplicación; nulo si no se integra.</summary>
+    public long? CodigoIntegracion { get; set; }
 
     [MaxLength(200)]
     public required string Descripcion { get; set; }

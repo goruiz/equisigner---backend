@@ -8,7 +8,7 @@ public static class EditarClientePuntoEntrada
         grupo.MapPut("/", async (EditarClienteSolicitudDto solicitud, EditarClienteManejador manejador) =>
             Results.Ok(await manejador.EjecutarAsync(solicitud)))
             .WithName("EditarCliente")
-            .WithSummary("Crea o actualiza un cliente por Identificacion (upsert unificado, equivalente a Guardar/Modificar del legacy).")
+            .WithSummary("Crea o actualiza un cliente por Identificacion.")
             .Produces<EditarClienteRespuestaDto>()
             .Produces(StatusCodes.Status400BadRequest);
 

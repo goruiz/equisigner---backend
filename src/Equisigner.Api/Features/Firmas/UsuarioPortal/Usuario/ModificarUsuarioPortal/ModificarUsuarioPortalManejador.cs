@@ -8,7 +8,7 @@ using Equisigner.Core.Utilitarios;
 namespace Equisigner.Features.Firmas.UsuarioPortal.Usuario.ModificarUsuarioPortal;
 
 /// <summary>
-/// Equivalente al legacy <c>Usuario.Modificar</c> (Modelos/Usuario.cs): actualiza Nombre y Rol
+/// Actualiza Nombre y Rol
 /// de un usuario del portal existente.
 /// </summary>
 public class ModificarUsuarioPortalManejador(

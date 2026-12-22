@@ -1,16 +1,13 @@
 namespace Equisigner.Features.Firmas.Solicitud.FallarSolicitud;
 
-/// <summary>
-/// Datos de entrada para registrar una firma fallida, equivalente al legacy
-/// <c>ViewModels.ErrorFirma</c> consumido por <c>Solicitud.Fallida</c>.
-/// </summary>
+/// <summary>Datos de entrada para registrar una firma fallida.</summary>
 public class FallarSolicitudSolicitudDto
 {
-    /// <summary>Guid dependiente de toda la transaccion (solicitud original que fallo al firmar).</summary>
-    public required Guid Guid { get; set; }
+    /// <summary>Solicitud original cuya firma fallo.</summary>
+    public required Guid SolicitudId { get; set; }
 
-    /// <summary>Identificador legacy (long) de la Entidad; se resuelve internamente al Guid destino via IdLegacy.</summary>
-    public required long EntidadId { get; set; }
+    /// <summary>Identificador de la entidad de firma.</summary>
+    public required Guid EntidadId { get; set; }
     public string? Codigo { get; set; }
     public required string Identificacion { get; set; }
     public required string Email { get; set; }

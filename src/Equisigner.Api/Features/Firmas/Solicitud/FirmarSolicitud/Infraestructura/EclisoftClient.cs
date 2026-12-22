@@ -85,7 +85,7 @@ public class EclisoftClient(IHttpClientFactory httpClientFactory) : IEclisoftCli
         if (!respuesta.IsSuccessStatusCode)
             return new EclisoftResultadoDto<string> { Exitoso = false, Mensaje = cuerpo };
 
-        // Equivalente al legacy SubirDocumento.DResultado: { detail: [ { id, fileName } ], result, status }.
+        // Respuesta de ECLISOFT: { detail: [ { id, fileName } ], result, status }.
         // El id real de ECLISOFT para el documento subido viene en detail[0].id, no se genera localmente.
         using var documento = JsonDocument.Parse(cuerpo);
         var idDocumentoEclisoft = documento.RootElement.TryGetProperty("detail", out var detalle)
@@ -159,7 +159,7 @@ public class EclisoftClient(IHttpClientFactory httpClientFactory) : IEclisoftCli
             if (!respuesta.IsSuccessStatusCode)
                 throw new HttpRequestException($"ECLISOFT no devolvio el documento firmado '{idDocumento}' (HTTP {(int)respuesta.StatusCode}).", null, respuesta.StatusCode);
 
-            // Equivalente al legacy SolicitudREST.GetAsync: el contenido devuelto es el
+            // El contenido devuelto es el
             // documento binario (PDF) firmado, no texto, por lo que debe leerse como bytes
             // y convertirse explicitamente a Base64 (no ReadAsStringAsync, que lo corrompe).
             var contenido = await respuesta.Content.ReadAsByteArrayAsync(cancellationToken);

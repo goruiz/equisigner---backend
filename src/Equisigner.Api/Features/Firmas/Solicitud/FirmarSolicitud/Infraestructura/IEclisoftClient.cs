@@ -2,10 +2,8 @@ namespace Equisigner.Features.Firmas.Solicitud.FirmarSolicitud.Infraestructura;
 
 /// <summary>
 /// Cliente de infraestructura para el servicio externo de firma electronica ECLISOFT,
-/// equivalente al conjunto de metodos de Modelos/Firma.cs del legacy Equisigner
 /// (Autenticar, CrearSolicitud, SubirDocumento, SubirImagen, GenerarOTP, FirmarDocumento,
-/// ConsultarDocumentoFirmado). Aisla la integracion externa del Manejador de negocio,
-/// segun la skill refactorizar-legacy.
+/// ConsultarDocumentoFirmado). Aisla la integracion externa del Manejador de negocio.
 /// </summary>
 public interface IEclisoftClient
 {
@@ -32,7 +30,7 @@ public interface IEclisoftClient
 
     /// <summary>
     /// Sube el documento y los datos del cliente a ECLISOFT Onboarding para iniciar una firma
-    /// certificada, equivalente a <c>SolicitudREST.PostFormDataFileOnboarding</c> del legacy.
+    /// certificada.
     /// </summary>
     Task<EclisoftResultadoDto<EclisoftOnboardingResultadoDto>> SubirDocumentoOnboardingAsync(string url, string token, string entidad, EclisoftOnboardingClienteDto cliente, byte[] contenido, CancellationToken cancellationToken = default);
 }

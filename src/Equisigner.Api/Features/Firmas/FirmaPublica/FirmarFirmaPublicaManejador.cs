@@ -39,7 +39,7 @@ public partial class FirmarFirmaPublicaManejador(
         return new FirmaPublicaResultadoDto
         {
             Estado = EstadoFirmaPublica.Firmada,
-            FechaResultado = respuesta.Datos?.FechaIngreso,
+            FechaResultado = respuesta.FechaIngreso,
             Mensaje = "El documento fue firmado correctamente."
         };
     }

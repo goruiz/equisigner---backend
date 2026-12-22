@@ -1,9 +1,8 @@
 namespace Equisigner.Features.Firmas.Solicitud.Crear.Infraestructura;
 
 /// <summary>
-/// Contrato de infraestructura para convertir contenido HTML a PDF, equivalente al legacy
-/// <c>Utilitarios/HtmlToPDF.cs::ConvertirInterno</c>. Se apoya en un servicio Gotenberg externo
-/// (endpoint Chromium HTML-to-PDF).
+/// Contrato de infraestructura para convertir contenido HTML a PDF.
+/// Se apoya en un servicio Gotenberg externo (endpoint Chromium HTML-to-PDF).
 /// </summary>
 public interface IHtmlToPdfClient
 {

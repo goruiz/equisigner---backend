@@ -5,8 +5,8 @@ public class ObtenerTodosEstadosRespuestaDto
 {
     public Guid Id { get; set; }
 
-    /// <summary>Identificador numérico legacy (nulo en registros creados directamente en destino).</summary>
-    public long? IdLegacy { get; set; }
+    /// <summary>Código estable del estado (p. ej. <c>FIRMADO</c>).</summary>
+    public required string Codigo { get; set; }
     public required string Descripcion { get; set; }
     public bool Activo { get; set; }
 }

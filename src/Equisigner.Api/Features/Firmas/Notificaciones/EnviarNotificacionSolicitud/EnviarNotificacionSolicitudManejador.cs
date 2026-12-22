@@ -8,7 +8,7 @@ using System.Net.Mail;
 namespace Equisigner.Features.Firmas.Notificaciones.EnviarNotificacionSolicitud;
 
 /// <summary>
-/// Envia los correos de solicitud, firma, rechazo y notificacion segun los tipos del legacy.
+/// Envia los correos de solicitud, firma, rechazo y notificacion.
 /// El firmante y los notificantes reciben mensajes separados con sus respectivas plantillas;
 /// solamente el correo de firma exitosa al firmante incluye documentos adjuntos.
 /// EjecutarAsync registra los errores sin interrumpir el flujo que origina la notificacion.

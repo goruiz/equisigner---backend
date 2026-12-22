@@ -5,8 +5,8 @@ using Equisigner.Core.Utilitarios;
 namespace Equisigner.Features.Firmas.Cliente.EditarCliente;
 
 /// <summary>
-/// Upsert unificado de cliente por Identificacion (equivalente a Guardar/Modificar del legacy).
-/// Aplica saneamiento de valores por defecto en los campos vacios, tal como el legacy.
+/// Upsert de cliente por Identificacion: crea el cliente si no existe y lo actualiza si existe.
+/// Aplica valores por defecto en los campos vacios.
 /// </summary>
 public class EditarClienteManejador(IFabricaContextoBaseDatos fabricaContexto, IUsuarioActual usuarioActual)
 {

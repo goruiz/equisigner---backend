@@ -48,7 +48,7 @@ Implementa solo auditoría.
 | `Codigo` | `nvarchar(100)` | Opcional |
 | `ArchivoPdf` | `nvarchar(260)` | Nombre del PDF en la carpeta de entrada |
 | `Estado` | `nvarchar(20)` | `Pendiente`, `Enviado`, `Error` |
-| `SolicitudId` | `uniqueidentifier` | Solicitud original creada en EquiSigner. **Sin FK**: `Equisigner.Solicitud` la administra el módulo Firmas, que además tiene un ETL |
+| `SolicitudId` | `uniqueidentifier` | Solicitud original creada en EquiSigner. **Sin FK**: `Equisigner.Solicitud` la administra el módulo Firmas |
 | `Error` | `nvarchar(1000)` | Mensaje del último error de envío |
 | `Intentos` | `int` | |
 | `FechaEnvio` | `datetime2` | |
@@ -101,7 +101,7 @@ Flujo:
 
 1. Valida los campos del formulario.
 2. **Idempotencia:** si ya existe un lote con esa `ClaveIdempotencia`, devuelve ese lote con la misma respuesta y no crea nada. Protege del reintento automático del interceptor del front. Si dos peticiones con la misma clave llegan a la vez, la que pierde contra el índice único vuelve a leer y devuelve el lote de la otra.
-3. La entidad debe estar habilitada para Firma Masiva y tener `IdLegacy`, porque EquiSigner crea las solicitudes por ese identificador.
+3. La entidad debe existir, no estar eliminada y tener configuración de Firma Masiva; EquiSigner crea las solicitudes con su `EntidadId` (Guid).
 4. **Revalidación:** vuelve a ejecutar `ValidarCargaFirmaMasivaManejador` con el Excel y la carpeta actuales y toma las filas `Listo`. Si son 0, o si la cantidad no coincide con `ListosEsperados`, rechaza la confirmación para que el usuario vuelva a validar.
 5. **Bloqueo por entidad:** si la entidad ya tiene un lote con `EnProceso = 1` no eliminado, rechaza la confirmación. El índice único filtrado `UX_LoteFirmaMasiva_EntidadEnProceso` lo garantiza también en la base cuando dos confirmaciones llegan a la vez.
 6. Guarda en una transacción el lote (`EnCola`, `EnProceso = 1`, `Enviados = 0`, `Errores = 0`) y un detalle `Pendiente` por cada fila `Listo`.
@@ -113,7 +113,7 @@ Errores:
 |---:|---|---|
 | `400` | `La solicitud contiene errores de validación.` (con `errores`) | Campos del formulario inválidos |
 | `400` | `El tipo de documento no está habilitado para envío masivo` | Entidad sin configuración activa |
-| `400` | `El tipo de documento no tiene identificador legacy; no se puede enviar` | `Entidad.IdLegacy` nulo |
+| `404` | Entidad `EntidadFirma` no encontrada | La entidad no existe o está eliminada |
 | `400` | `No hay documentos listos para enviar` | La revalidación no tiene filas `Listo` |
 | `400` | `La carpeta o el Excel cambiaron desde la validación (antes {n} listos, ahora {m}). Vuelva a validar.` | La cantidad de `Listo` cambió |
 | `400` | `Ya hay un envío en proceso para este tipo de documento. Espere a que termine.` | Bloqueo por entidad |
@@ -277,11 +277,11 @@ Motivo: el storage de Hangfire es compartido. Un servidor con código anterior (
 
 1. Carga el lote con sus detalles. Si no existe o está eliminado, registra y termina. Si ya está `Terminado` o `TerminadoConErrores`, termina sin hacer nada (protege contra una doble ejecución).
 2. Pasa el lote a `Procesando` y fija `FechaInicioProceso` si no tenía.
-3. Obtiene la carpeta de entrada y el `IdLegacy` de la entidad. Si la entidad ya no está habilitada, no tiene `IdLegacy` o la carpeta no es accesible, marca **todas** las filas `Pendiente` como `Error` con ese mensaje y cierra el lote.
+3. Obtiene la carpeta de entrada y comprueba que la entidad exista. Si la entidad ya no existe o la carpeta no es accesible, marca **todas** las filas `Pendiente` como `Error` con ese mensaje y cierra el lote.
 4. Recorre las filas `Pendiente` por `FilaExcel`, **una por una** (sin paralelismo):
    1. Lee `{carpetaEntrada}/{ArchivoPdf}`. Si ya no existe → `Error` "El PDF ya no está en la carpeta de entrada".
    2. Pasa el PDF por `IPreparadorPdfFirmaMasiva` (ver abajo).
-   3. Llama a `CrearSolicitudManejador` (módulo Firmas) con `Entidad = IdLegacy`, `Identificacion`, `Email = Correo`, `Celular`, `EnvioLink = 1`, `Archivo = [pdf]`, `EmailNotificantes = CorreoCopia`, `Codigo` y `Usuario = UsuarioEmail` del lote. Ese manejador crea la solicitud y envía los correos.
+   3. Llama a `CrearSolicitudManejador` (módulo Firmas) con `EntidadId` (Guid del lote), `Identificacion`, `Email = Correo`, `Celular`, `EnvioLink = 1`, `Archivo = [pdf]`, `EmailNotificantes = CorreoCopia`, `Codigo` y `Usuario = UsuarioEmail` del lote. Ese manejador crea la solicitud y envía los correos.
    4. **Éxito:** `SolicitudId`, `Estado = Enviado`, `FechaEnvio`, `Intentos + 1`, y se guarda en ese momento (un `SaveChanges` por fila), para que el avance sobreviva a un reinicio. Después mueve el PDF a `_PROCESADOS` (ver abajo).
    5. **Error en la fila:** `Estado = Error`, `Error` con el mensaje (los errores de validación se unen con `; `, máximo 1000 caracteres), `Intentos + 1`, se guarda y se continúa con la siguiente. Una fila nunca detiene el lote.
 5. Cierra el lote: recalcula `Enviados` y `Errores` desde los detalles, `Estado = TerminadoConErrores` si hay errores o `Terminado` si no, `EnProceso = 0` y `FechaFinProceso`.
@@ -314,7 +314,7 @@ El estado de firma de cada fila se **calcula al leer** desde las tablas de EquiS
 
 EquiSigner no actualiza la solicitud original (`Id = X`, `IdDependiente = X`, estado Guardado). Al pre-firmar marca `SolicitudValida = 1` en esa fila; al firmar o rechazar **inserta una fila nueva** con `IdDependiente = X` (estado Firmado o Rechazado, `FechaIngreso` = fecha del evento, y `MotivoRechazo` en el rechazo).
 
-El estado vigente de una fila del lote es el de la **última** `Equisigner.Solicitud` con `IdDependiente = detalle.SolicitudId`, ordenada por `FechaIngreso` descendente y por `Id` para desempatar. Los códigos de estado se comparan con `ConstantesLegacy.Estados` sobre `Estado.IdLegacy`.
+El estado vigente de una fila del lote es el de la **última** `Equisigner.Solicitud` con `IdDependiente = detalle.SolicitudId`, ordenada por `FechaIngreso` descendente y por `Id` para desempatar. Los estados se comparan con `CodigosCatalogo.Estados` sobre `Estado.Codigo`.
 
 ### Estados (`EstadoFirmaDetalle`)
 
@@ -342,7 +342,7 @@ CREATE NONCLUSTERED INDEX IX_Solicitud_IdDependiente
 
 ## Copia del PDF firmado a la carpeta de salida
 
-Equivalente al legacy `NotificacionFirmaFormulario107` / `RespuestaFirmaDocumentos.guardarPDFenCarpeta`: cuando el destinatario firma, el PDF firmado se copia a la carpeta OUT del tipo de documento.
+Cuando el destinatario firma, el PDF firmado se copia a la carpeta OUT del tipo de documento.
 
 ### Disparo: observador de firma
 
@@ -360,8 +360,8 @@ Equivalente al legacy `NotificacionFirmaFormulario107` / `RespuestaFirmaDocument
 
 ### Carpeta y nombre del archivo
 
-- **Carpeta:** `{Raiz}/{RutaSalida}` (en Linux, `Raiz_linux`). `RutaSalida` debe ser relativa, sin `.` ni `..`, sin rutas absolutas ni UNC, y quedar dentro de la raíz; si no, `ReglaNegocioException` con un mensaje claro. Si la raíz no existe: "No se puede acceder a la carpeta de Firma Masiva". Si la carpeta de salida no existe, **se crea**, como el legacy.
-- **Carpeta plana**, como el legacy: sin subcarpetas por año ni por lote.
+- **Carpeta:** `{Raiz}/{RutaSalida}` (en Linux, `Raiz_linux`). `RutaSalida` debe ser relativa, sin `.` ni `..`, sin rutas absolutas ni UNC, y quedar dentro de la raíz; si no, `ReglaNegocioException` con un mensaje claro. Si la raíz no existe: "No se puede acceder a la carpeta de Firma Masiva". Si la carpeta de salida no existe, **se crea**.
+- **Carpeta plana**: sin subcarpetas por año ni por lote.
 - **Nombre:** el nombre del PDF original de la fila (`ArchivoPdf`, sin carpeta) con el sufijo **`_signed`** antes de la extensión, para distinguir el firmado del original. Si la solicitud firmada tiene varios documentos (no ocurre con el Formulario 107), desde el segundo se agrega el número. Se conserva la extensión original; si no tiene, se usa `.pdf`. Si el nombre ya termina en `_signed` (sin distinguir mayúsculas), no se duplica.
 
   | Original (`ArchivoPdf`) | Documento | Nombre en OUT |
@@ -374,8 +374,8 @@ Equivalente al legacy `NotificacionFirmaFormulario107` / `RespuestaFirmaDocument
   | `1050258431` | 1.º | `1050258431_signed.pdf` |
   | `x_signed.pdf` | 1.º | `x_signed.pdf` |
 
-  **Diferencia con el legacy:** el legacy guardaba el firmado como `{cédula}.pdf`, sin sufijo. Negocio decidió agregar `_signed`.
-- **Sobrescritura:** si ya existe un archivo con ese nombre en OUT, se reemplaza (el legacy borraba el anterior). El PDF original no se toca: está en IN (o en `IN/_PROCESADOS/…`) y el firmado se escribe con otro nombre en OUT.
+  El sufijo `_signed` distingue el PDF firmado del original (decisión de negocio).
+- **Sobrescritura:** si ya existe un archivo con ese nombre en OUT, se reemplaza. El PDF original no se toca: está en IN (o en `IN/_PROCESADOS/…`) y el firmado se escribe con otro nombre en OUT.
 
 ### Reintento manual de una copia fallida
 
@@ -390,7 +390,7 @@ JOIN Equisigner.LoteFirmaMasiva l ON l.Id = d.LoteId
 JOIN Equisigner.ConfiguracionFirmaMasiva c ON c.EntidadId = l.EntidadId AND c.EsEliminado = 0
 WHERE l.EsEliminado = 0 AND c.GuardarFirmadosEnSalida = 1 AND d.CopiadoSalida = 0
   AND EXISTS (SELECT 1 FROM Equisigner.Solicitud s JOIN Equisigner.Estado e ON e.Id = s.EstadoId
-              WHERE s.IdDependiente = d.SolicitudId AND e.IdLegacy = 6);
+              WHERE s.IdDependiente = d.SolicitudId AND e.Codigo = 'FIRMADO');
 ```
 
 ## Pendientes (④c)

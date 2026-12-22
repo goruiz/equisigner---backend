@@ -6,11 +6,10 @@ using Equisigner.Core.Utilitarios;
 namespace Equisigner.Features.Firmas.Solicitud.Reintento.RegistrarReintento;
 
 /// <summary>
-/// Equivalente al legacy <c>modeloReintento.Gestionar(Entidades.Reintento reintento, int tipo)</c>
-/// (Modelos/Reintento.cs): si no existe un reintento previo para la Solicitud/SolicitudDetalle, lo
-/// crea con Numero = 1 (equivalente a <c>Guardar</c>); si ya existe, incrementa Numero en 1 y
-/// actualiza Trama/Error (equivalente a <c>Modificar</c>). Se invoca de forma best-effort desde
-/// el flujo de firma (equivalente a <c>Solicitud.Firmar</c>/<c>FirmarReproceso</c>), sin interrumpir
+/// Si no existe un reintento previo para la Solicitud/SolicitudDetalle, lo
+/// crea con Numero = 1; si ya existe, incrementa Numero en 1 y
+/// actualiza Trama/Error. Se invoca de forma best-effort desde
+/// el flujo de firma, sin interrumpir
 /// el flujo principal si el registro del reintento fallara.
 /// </summary>
 public class RegistrarReintentoManejador(IFabricaContextoBaseDatos fabricaContexto)

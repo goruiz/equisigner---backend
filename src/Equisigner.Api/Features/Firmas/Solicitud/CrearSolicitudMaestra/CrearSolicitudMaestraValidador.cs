@@ -6,9 +6,9 @@ public class CrearSolicitudMaestraValidador : AbstractValidator<CrearSolicitudMa
 {
     public CrearSolicitudMaestraValidador()
     {
-        RuleFor(x => x)
-            .Must(x => x.EntidadId > 0 || (x.EntidadGuid.HasValue && x.EntidadGuid.Value != Guid.Empty))
-            .WithMessage("El campo Entidad es obligatorio.");
+        RuleFor(x => x.EntidadId)
+            .NotEmpty()
+            .WithMessage("El campo EntidadId es obligatorio.");
 
         RuleFor(x => x.Celular)
             .NotEmpty()
@@ -24,7 +24,7 @@ public class CrearSolicitudMaestraValidador : AbstractValidator<CrearSolicitudMa
             .MaximumLength(200)
             .WithMessage("El campo Email no puede superar 200 caracteres.");
 
-        RuleFor(x => x.Archivos)
+        RuleFor(x => x.Archivo)
             .Must(archivos => archivos.Count <= 10)
             .WithMessage("La cantidad de archivos supera el maximo permitido (10 archivos).");
     }

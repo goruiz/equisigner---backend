@@ -105,8 +105,8 @@ public sealed class GestionReglasPruebas
         Assert.False(new ActualizarGrupoValidador().Validate(new ActualizarGrupoSolicitudDto { Id = 0, NombreGrupo = "G" }).IsValid);
         Assert.True(new ActualizarGrupoValidador().Validate(new ActualizarGrupoSolicitudDto { Id = 1, NombreGrupo = "G" }).IsValid);
 
-        Assert.True(new GrupoEntidadValidador().Validate(new GrupoEntidadSolicitudDto { GrupoId = 1, EntidadId = 2 }).IsValid);
-        Assert.False(new GrupoEntidadValidador().Validate(new GrupoEntidadSolicitudDto { GrupoId = 0, EntidadId = 2 }).IsValid);
+        Assert.True(new GrupoEntidadValidador().Validate(new GrupoEntidadSolicitudDto { GrupoId = 1, EntidadId = Guid.NewGuid() }).IsValid);
+        Assert.False(new GrupoEntidadValidador().Validate(new GrupoEntidadSolicitudDto { GrupoId = 0, EntidadId = Guid.NewGuid() }).IsValid);
         Assert.False(new GrupoUsuarioValidador().Validate(new GrupoUsuarioSolicitudDto { GrupoId = 1, EntidadUsuarioId = 0 }).IsValid);
     }
 
@@ -203,13 +203,12 @@ public sealed class GestionReglasPruebas
     {
         await PrepararAsync();
         var aplicacion = new AplicacionEntidad { Id = Guid.NewGuid(), Descripcion = "App" };
-        var a = new EntidadFirmaEntidad { Id = Guid.NewGuid(), AplicacionId = aplicacion.Id, IdLegacy = 10, Descripcion = "A" };
-        var b = new EntidadFirmaEntidad { Id = Guid.NewGuid(), AplicacionId = aplicacion.Id, IdLegacy = 20, Descripcion = "B" };
-        var sinIdPublico = new EntidadFirmaEntidad { Id = Guid.NewGuid(), AplicacionId = aplicacion.Id, Descripcion = "Sin id" };
+        var a = new EntidadFirmaEntidad { Id = Guid.NewGuid(), AplicacionId = aplicacion.Id, Codigo = "ENT_A", Descripcion = "A" };
+        var b = new EntidadFirmaEntidad { Id = Guid.NewGuid(), AplicacionId = aplicacion.Id, Codigo = "ENT_B", Descripcion = "B" };
         await using (var db = await fabrica.CrearDbContextEquisignerAsync())
         {
             db.Aplicaciones.Add(aplicacion);
-            db.EntidadesFirma.AddRange(a, b, sinIdPublico);
+            db.EntidadesFirma.AddRange(a, b);
             await db.SaveChangesAsync();
         }
 
@@ -239,7 +238,7 @@ public sealed class GestionReglasPruebas
     public async Task AgregarEntidad_NoDuplicaReactivaYQuitarEsBajaLogica()
     {
         var e = await EscenarioAsync();
-        var solicitud = new GrupoEntidadSolicitudDto { GrupoId = e.GrupoId, EntidadId = 10 };
+        var solicitud = new GrupoEntidadSolicitudDto { GrupoId = e.GrupoId, EntidadId = e.EntidadA };
 
         await AgregarEntidad().EjecutarAsync(solicitud);
         await Assert.ThrowsAsync<ReglaNegocioException>(() => AgregarEntidad().EjecutarAsync(solicitud));
@@ -261,18 +260,18 @@ public sealed class GestionReglasPruebas
             Assert.NotNull(fila.FechaModificacion);
         }
 
-        await Assert.ThrowsAsync<NotFoundAppException>(() => QuitarEntidad().EjecutarAsync(new GrupoEntidadSolicitudDto { GrupoId = e.GrupoId, EntidadId = 20 }));
-        await Assert.ThrowsAsync<NotFoundAppException>(() => AgregarEntidad().EjecutarAsync(new GrupoEntidadSolicitudDto { GrupoId = e.GrupoId, EntidadId = 555 }));
-        await Assert.ThrowsAsync<NotFoundAppException>(() => AgregarEntidad().EjecutarAsync(new GrupoEntidadSolicitudDto { GrupoId = 555, EntidadId = 10 }));
-        await Assert.ThrowsAsync<ValidacionAppException>(() => AgregarEntidad().EjecutarAsync(new GrupoEntidadSolicitudDto { GrupoId = 0, EntidadId = 10 }));
+        await Assert.ThrowsAsync<NotFoundAppException>(() => QuitarEntidad().EjecutarAsync(new GrupoEntidadSolicitudDto { GrupoId = e.GrupoId, EntidadId = e.EntidadB }));
+        await Assert.ThrowsAsync<NotFoundAppException>(() => AgregarEntidad().EjecutarAsync(new GrupoEntidadSolicitudDto { GrupoId = e.GrupoId, EntidadId = Guid.NewGuid() }));
+        await Assert.ThrowsAsync<NotFoundAppException>(() => AgregarEntidad().EjecutarAsync(new GrupoEntidadSolicitudDto { GrupoId = 555, EntidadId = e.EntidadA }));
+        await Assert.ThrowsAsync<ValidacionAppException>(() => AgregarEntidad().EjecutarAsync(new GrupoEntidadSolicitudDto { GrupoId = 0, EntidadId = e.EntidadA }));
     }
 
     [Fact]
     public async Task EntidadesPermitidas_SoloGruposActivosConAsignacionesActivas()
     {
         var e = await EscenarioAsync();
-        await AgregarEntidad().EjecutarAsync(new GrupoEntidadSolicitudDto { GrupoId = e.GrupoId, EntidadId = 10 });
-        await AgregarEntidad().EjecutarAsync(new GrupoEntidadSolicitudDto { GrupoId = e.GrupoId, EntidadId = 20 });
+        await AgregarEntidad().EjecutarAsync(new GrupoEntidadSolicitudDto { GrupoId = e.GrupoId, EntidadId = e.EntidadA });
+        await AgregarEntidad().EjecutarAsync(new GrupoEntidadSolicitudDto { GrupoId = e.GrupoId, EntidadId = e.EntidadB });
         await AgregarUsuario().EjecutarAsync(new GrupoUsuarioSolicitudDto { GrupoId = e.GrupoId, EntidadUsuarioId = e.UsuarioId });
 
         var porId = new EntidadesPermitidasSolicitudDto { UsuarioId = e.UsuarioId };
@@ -287,7 +286,7 @@ public sealed class GestionReglasPruebas
         Assert.Null(await Permitidas().EjecutarAsync(new EntidadesPermitidasSolicitudDto()));
 
         // Desactivar la entidad, la pertenencia del usuario o el grupo retira el acceso.
-        await QuitarEntidad().EjecutarAsync(new GrupoEntidadSolicitudDto { GrupoId = e.GrupoId, EntidadId = 20 });
+        await QuitarEntidad().EjecutarAsync(new GrupoEntidadSolicitudDto { GrupoId = e.GrupoId, EntidadId = e.EntidadB });
         Assert.Equal([e.EntidadA], await Permitidas().EjecutarAsync(porId));
 
         await new ActualizarGrupoManejador(fabrica, new ActualizarGrupoValidador(), usuario)
@@ -322,7 +321,7 @@ public sealed class GestionReglasPruebas
         await PrepararAsync();
         var aplicacion = new AplicacionEntidad { Id = Guid.NewGuid(), Descripcion = "App" };
         var entidad = new EntidadFirmaEntidad { Id = Guid.NewGuid(), AplicacionId = aplicacion.Id, Descripcion = "E" };
-        var estado = new Equisigner.Features.Firmas.Estado.EstadoEntidad { Id = Guid.NewGuid(), Descripcion = "Enviado" };
+        var estado = new Equisigner.Features.Firmas.Estado.EstadoEntidad { Id = Guid.NewGuid(), Codigo = "ENVIADO", Descripcion = "Enviado" };
         await using (var db = await fabrica.CrearDbContextEquisignerAsync())
         {
             db.Aplicaciones.Add(aplicacion);
@@ -380,7 +379,7 @@ public sealed class GestionReglasPruebas
             Assert.Equal(12, await verificacion.Solicitudes.CountAsync());
             Assert.Equal(12, await verificacion.Documentos.CountAsync());
             Assert.Equal(3, await verificacion.EntidadesFirma.CountAsync());
-            Assert.Contains(await verificacion.Estados.Select(e => e.IdLegacy).ToListAsync(), id => id == ConstantesLegacy.Estados.Firmado);
+            Assert.Contains(await verificacion.Estados.Select(e => e.Codigo).ToListAsync(), c => c == CodigosCatalogo.Estados.Firmado);
         }
         finally
         {

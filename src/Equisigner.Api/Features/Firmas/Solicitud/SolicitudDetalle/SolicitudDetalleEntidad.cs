@@ -4,8 +4,7 @@ using System.ComponentModel.DataAnnotations.Schema;
 namespace Equisigner.Features.Firmas.Solicitud;
 
 /// <summary>
-/// Detalle de una Solicitud masiva (agrupa multiples firmantes bajo una misma solicitud padre),
-/// migrado desde el sistema legacy Equisigner (tabla original "SolicitudDetalle"). Analogo a
+/// Detalle de una Solicitud masiva (agrupa multiples firmantes bajo una misma solicitud padre). Analogo a
 /// <see cref="SolicitudEntidad"/> pero referenciado desde una Solicitud maestra.
 /// </summary>
 [Table("SolicitudDetalle", Schema = "Equisigner")]

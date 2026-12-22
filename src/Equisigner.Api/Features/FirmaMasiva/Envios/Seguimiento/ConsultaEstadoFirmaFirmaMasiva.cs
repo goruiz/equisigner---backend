@@ -46,7 +46,7 @@ public static class ConsultaEstadoFirmaFirmaMasiva
                 .Select(solicitud => new UltimaSolicitudFirma
                 {
                     Id = solicitud.Id,
-                    EstadoIdLegacy = solicitud.Estado!.IdLegacy,
+                    EstadoCodigo = solicitud.Estado!.Codigo,
                     DescripcionEstado = solicitud.Estado.Descripcion,
                     SolicitudValida = solicitud.SolicitudValida,
                     FechaIngreso = (DateTime?)solicitud.FechaIngreso,
@@ -76,13 +76,13 @@ public static class ConsultaEstadoFirmaFirmaMasiva
                 DescripcionSolicitudNoEncontrada, null, null, fila.FechaVigenciaOriginal);
         }
 
-        var (estado, conFecha) = ultima.EstadoIdLegacy switch
+        var (estado, conFecha) = ultima.EstadoCodigo switch
         {
-            ConstantesLegacy.Estados.Firmado => (EstadoFirmaDetalle.Firmado, true),
-            ConstantesLegacy.Estados.Rechazado => (EstadoFirmaDetalle.Rechazado, true),
-            ConstantesLegacy.Estados.Guardado when ultima.SolicitudValida == 1 => (EstadoFirmaDetalle.EnProcesoFirma, false),
-            ConstantesLegacy.Estados.Guardado when ultima.FechaVigencia >= ahora => (EstadoFirmaDetalle.PendienteFirma, false),
-            ConstantesLegacy.Estados.Guardado => (EstadoFirmaDetalle.Vencido, false),
+            CodigosCatalogo.Estados.Firmado => (EstadoFirmaDetalle.Firmado, true),
+            CodigosCatalogo.Estados.Rechazado => (EstadoFirmaDetalle.Rechazado, true),
+            CodigosCatalogo.Estados.Guardado when ultima.SolicitudValida == 1 => (EstadoFirmaDetalle.EnProcesoFirma, false),
+            CodigosCatalogo.Estados.Guardado when ultima.FechaVigencia >= ahora => (EstadoFirmaDetalle.PendienteFirma, false),
+            CodigosCatalogo.Estados.Guardado => (EstadoFirmaDetalle.Vencido, false),
             _ => (EstadoFirmaDetalle.Otro, true)
         };
 
@@ -115,7 +115,7 @@ public static class ConsultaEstadoFirmaFirmaMasiva
         // Todas anulables: sin ninguna solicitud, OUTER APPLY devuelve NULL en cada columna y EF construye igual
         // el objeto. Id null indica ese caso.
         public Guid? Id { get; init; }
-        public long? EstadoIdLegacy { get; init; }
+        public string EstadoCodigo { get; init; }
         public string DescripcionEstado { get; init; }
         public int? SolicitudValida { get; init; }
         public DateTime? FechaIngreso { get; init; }

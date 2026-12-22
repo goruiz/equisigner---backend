@@ -1,22 +1,16 @@
 namespace Equisigner.Features.Firmas.Solicitud.RechazarSolicitud;
 
-/// <summary>
-/// Datos de entrada para rechazar una solicitud existente, equivalente al legacy
-/// <c>ViewModels.RechazarDocumento</c> consumido por <c>Solicitud.Rechazar</c>.
-/// </summary>
+/// <summary>Datos de entrada para rechazar una solicitud existente registrando el motivo.</summary>
 public class RechazarSolicitudSolicitudDto
 {
-    /// <summary>Id de la solicitud, o del SolicitudDetalle si es masiva, que se rechaza (IdDependiente del nuevo registro hijo).</summary>
-    public required Guid Guid { get; set; }
+    /// <summary>Id de la solicitud, o del SolicitudDetalle si es masiva, que se rechaza.</summary>
+    public required Guid SolicitudId { get; set; }
 
-    /// <summary>Identificador numerico de la entidad en el sistema legacy.</summary>
-    public long? Entidad { get; set; }
-    /// <summary>Alias numerico admitido por versiones anteriores del endpoint.</summary>
-    public long? EntidadId { get; set; }
-    /// <summary>Identificador Guid de la entidad en el sistema actual.</summary>
-    public Guid? EntidadGuid { get; set; }
-    /// <summary>Identificador numerico legacy de la subentidad; cero equivale a no informarla.</summary>
-    public long? SubEntidadId { get; set; }
+    /// <summary>Entidad de firma de la solicitud original; debe coincidir con la registrada.</summary>
+    public required Guid EntidadId { get; set; }
+
+    /// <summary>Sub-entidad de firma (opcional).</summary>
+    public Guid? SubEntidadId { get; set; }
     public string? Codigo { get; set; }
     public required string Identificacion { get; set; }
     public required string Email { get; set; }

@@ -1,7 +1,6 @@
 namespace Equisigner.Features.Gestion.Fachada;
 
-// DTO de transporte de la fachada /Gestion. Reproducen exactamente el contrato del frontend, incluido el typo
-// "descipcion" de los catálogos (sin la segunda "r"). Se serializan en camelCase y con los nulos explícitos.
+// DTO de transporte de la fachada /Gestion. Se serializan en camelCase y con los nulos explícitos.
 
 /// <summary>Envoltura estándar <c>{ datos, codigo, mensaje }</c>.</summary>
 public sealed record EnvolturaGestion<T>(T Datos, int Codigo, string Mensaje);
@@ -9,8 +8,8 @@ public sealed record EnvolturaGestion<T>(T Datos, int Codigo, string Mensaje);
 /// <summary>Resultado paginado <c>{ total, page, pageSize, data }</c>.</summary>
 public sealed record PaginaGestion<T>(int Total, int Page, int PageSize, IReadOnlyList<T> Data);
 
-/// <summary>Elemento de catálogo con el typo del contrato.</summary>
-public sealed record CatalogoContrato(long Id, string Descipcion);
+/// <summary>Elemento de catálogo (estado, entidad o tipo).</summary>
+public sealed record CatalogoContrato(Guid Id, string Descripcion);
 
 // ---- Peticiones ----
 
@@ -20,9 +19,9 @@ public sealed class SolicitudFiltrosContrato
     public int PageSize { get; set; } = 10;
     public string Identificacion { get; set; }
     public string SolicitudId { get; set; }
-    public long? EstadoId { get; set; }
-    public long? EntidadId { get; set; }
-    public long? TipoId { get; set; }
+    public Guid? EstadoId { get; set; }
+    public Guid? EntidadId { get; set; }
+    public Guid? TipoId { get; set; }
     public DateTime? FechaInicio { get; set; }
     public DateTime? FechaFin { get; set; }
     public int? UsuarioEntidadId { get; set; }
@@ -81,7 +80,7 @@ public sealed class GrupoActualizarContrato
 public sealed class GrupoEntidadContrato
 {
     public int GrupoId { get; set; }
-    public long EntidadId { get; set; }
+    public Guid EntidadId { get; set; }
 }
 
 public sealed class GrupoUsuarioContrato
@@ -126,5 +125,4 @@ public sealed record GrupoContrato(int Id, string NombreGrupo, bool EstaActivo);
 /// <summary><c>Grupo/GetById</c> anida el grupo en <c>datos.grupo</c>.</summary>
 public sealed record GrupoDetalleContrato(GrupoContrato Grupo);
 
-/// <summary>Nótese que aquí la propiedad es <c>descripcion</c> (bien escrita), a diferencia de los catálogos.</summary>
-public sealed record EntidadDeGrupoContrato(long EntidadId, string Descripcion, bool ConexionActiva);
+public sealed record EntidadDeGrupoContrato(Guid EntidadId, string Descripcion, bool ConexionActiva);

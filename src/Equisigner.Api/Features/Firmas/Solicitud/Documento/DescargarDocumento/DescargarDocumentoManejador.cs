@@ -1,26 +1,24 @@
 using Microsoft.EntityFrameworkCore;
 using Equisigner.Features.Firmas.CatalogoCredenciales;
 using Equisigner.Features.Firmas.Solicitud.Documento.DescargarDocumento.Infraestructura;
-using Equisigner.Infrastructure.Persistence;
 using Equisigner.Core.Utilitarios;
+using Equisigner.Infrastructure.AlmacenDocumentos;
+using Equisigner.Infrastructure.Persistence;
 
 namespace Equisigner.Features.Firmas.Solicitud.Documento.DescargarDocumento;
 
 /// <summary>
-/// Descarga el binario de un <see cref="DocumentoEntidad"/> por su Id, equivalente al legacy
-/// "Gestion/Documento/Descargar" (<c>Modelos/Documento.cs::Descargar</c>). Cuando la solicitud
+/// Descarga el binario de un <see cref="DocumentoEntidad"/> por su Id. Cuando la solicitud
 /// asociada esta en estado Firmado y la Entidad tiene configurada una
 /// <c>TramaDescargaGestorDocumental</c>, se intenta primero la descarga desde el Gestor Documental
-/// externo (REST estandar, o SOAP alterno para la entidad Fianzas, igual que el legacy
-/// <c>modeloGestorDocumental.DescargarDocumento</c>/<c>DescargarDocumentoAlterno</c>). Si la
-/// integracion externa falla, no aplica, o no hay binario en ninguna de las dos fuentes, se cae en
-/// la rama de respaldo local (<c>Base64</c>, equivalente a <c>VerificarBase64</c>/<c>Buscar</c>).
+/// externo (REST estandar, o SOAP alterno para la entidad Fianzas). Si la integracion externa falla,
+/// no aplica, o no hay binario, se cae en el almacen local de documentos.
 /// </summary>
 public class DescargarDocumentoManejador(
     IFabricaContextoBaseDatos fabricaContexto,
     ICatalogoCredencialesQueryService catalogoCredencialesQueryService,
     IGestorDocumentalDescargaClient gestorDocumentalDescargaClient,
-    Equisigner.Infrastructure.AlmacenDocumentos.IAlmacenDocumentos almacenDocumentos)
+    IAlmacenDocumentos almacenDocumentos)
 {
     private const string IdentificadorCredencialDescarga = "DESCARGARDOCUMENTOGESTORDOCUMENTAL";
     private const string IdentificadorCredencialDescargaAlterno = "DESCARGARDOCUMENTOGESTORDOCUMENTALALTERNO";
@@ -44,7 +42,7 @@ public class DescargarDocumentoManejador(
             return (contenidoExterno, documento.Nombre, documento.Extension);
         }
 
-        var contenidoLocal = await Equisigner.Infrastructure.AlmacenDocumentos.DocumentoAlmacenExtensiones.LeerContenidoAsync(documento, almacenDocumentos);
+        var contenidoLocal = await documento.LeerContenidoAsync(almacenDocumentos);
         if (contenidoLocal == null)
         {
             return (null, null, null);
@@ -61,27 +59,18 @@ public class DescargarDocumentoManejador(
         var solicitud = await dbContext.Solicitudes
             .AsNoTracking()
             .Include(s => s.Entidad)
+            .Include(s => s.Estado)
             .FirstOrDefaultAsync(s => s.Id == documento.SolicitudId);
 
         if (solicitud?.Entidad is null || string.IsNullOrWhiteSpace(solicitud.Entidad.TramaDescargaGestorDocumental))
             return null;
 
-        var estadoFirmadoId = await dbContext.Estados
-            .Where(e => e.IdLegacy == ConstantesLegacy.Estados.Firmado)
-            .Select(e => e.Id)
-            .FirstOrDefaultAsync();
-
-        if (estadoFirmadoId == Guid.Empty || solicitud.EstadoId != estadoFirmadoId)
+        if (solicitud.Estado?.Codigo != CodigosCatalogo.Estados.Firmado)
             return null;
 
         try
         {
-            var esFianzas = await dbContext.EntidadesFirma
-                .Where(e => e.IdLegacy == ConstantesLegacy.Entidad.Fianzas)
-                .Select(e => e.Id)
-                .FirstOrDefaultAsync() is var entidadFianzasId
-                && entidadFianzasId != Guid.Empty
-                && solicitud.EntidadId == entidadFianzasId;
+            var esFianzas = solicitud.Entidad.Codigo == CodigosCatalogo.Entidades.Fianzas;
 
             string? base64;
             if (esFianzas)
@@ -116,7 +105,7 @@ public class DescargarDocumentoManejador(
         }
         catch (Exception)
         {
-            // Best-effort: cualquier fallo en la integracion externa cae al respaldo local (Base64).
+            // Best-effort: cualquier fallo en la integracion externa cae al almacen local.
             return null;
         }
     }

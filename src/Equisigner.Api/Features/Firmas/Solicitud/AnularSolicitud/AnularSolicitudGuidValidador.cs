@@ -6,8 +6,8 @@ public class AnularSolicitudGuidValidador : AbstractValidator<AnularSolicitudGui
 {
     public AnularSolicitudGuidValidador()
     {
-        RuleFor(x => x.Guid)
+        RuleFor(x => x.SolicitudId)
             .NotEmpty()
-            .WithMessage("El campo Guid es obligatorio.");
+            .WithMessage("El campo SolicitudId es obligatorio.");
     }
 }

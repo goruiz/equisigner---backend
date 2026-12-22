@@ -5,8 +5,7 @@ using Equisigner.Infrastructure.Persistence;
 namespace Equisigner.Features.Firmas.Solicitud.BuscarSolicitudes;
 
 /// <summary>
-/// Equivalente al legacy <c>Solicitud.GetByFilters</c> / "Buscar/Completo" (Modelos/Solicitud.cs):
-/// busca solicitudes de firma aplicando filtros opcionales por Estado, Entidad, Tipo,
+/// Busca solicitudes de firma aplicando filtros opcionales por Estado, Entidad, Tipo,
 /// Identificacion, Usuario y rango de FechaIngreso. <see cref="EjecutarPaginadoAsync"/> añade paginación en base de datos,
 /// búsqueda por texto del id y restricción por entidades permitidas, sin alterar el contrato de <see cref="EjecutarAsync"/>.
 /// </summary>
@@ -73,13 +72,10 @@ public class BuscarSolicitudesManejador(IFabricaContextoBaseDatos fabricaContext
                 MotivoRechazo = s.MotivoRechazo,
                 SolicitudValida = s.SolicitudValida,
                 EstadoId = s.EstadoId,
-                EstadoIdLegacy = s.Estado != null ? s.Estado.IdLegacy : null,
                 EstadoDescripcion = s.Estado != null ? s.Estado.Descripcion : null,
                 EntidadId = s.EntidadId,
-                EntidadIdLegacy = s.Entidad != null ? s.Entidad.IdLegacy : null,
                 EntidadDescripcion = s.Entidad != null ? s.Entidad.Descripcion : null,
                 TipoId = s.TipoId,
-                TipoIdLegacy = s.Tipo != null ? s.Tipo.IdLegacy : null,
                 TipoDescripcion = s.Tipo != null ? s.Tipo.Descripcion : null
             })
             .ToListAsync(cancellationToken);
@@ -100,7 +96,6 @@ public class BuscarSolicitudesManejador(IFabricaContextoBaseDatos fabricaContext
                         Orden = d.Orden,
                         Email = d.Email,
                         EstadoId = d.EstadoId,
-                        EstadoIdLegacy = d.Estado != null ? d.Estado.IdLegacy : null,
                         EstadoDescripcion = d.Estado != null ? d.Estado.Descripcion : null
                     }
                 })

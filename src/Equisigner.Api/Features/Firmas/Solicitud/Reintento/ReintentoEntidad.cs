@@ -6,12 +6,10 @@ using Equisigner.Core.Dominio;
 namespace Equisigner.Features.Firmas.Solicitud.Reintento;
 
 /// <summary>
-/// Registro de trazabilidad de intentos fallidos al firmar/reprocesar una solicitud, migrado
-/// desde el sistema legacy Equisigner (tabla original "Reintento", <c>Entidades/Reintento.cs</c>).
+/// Registro de trazabilidad de intentos fallidos al firmar/reprocesar una solicitud.
 /// Se crea/actualiza cada vez que un intento de firma falla dentro del ciclo de reintentos
-/// (equivalente a <c>modeloReintento.Gestionar(reintento, tipo)</c> invocado desde
-/// <c>Solicitud.Firmar</c>/<c>Solicitud.FirmarReproceso</c> del legacy). Usa PK <see cref="long"/>
-/// autoincremental igual que el legacy, y referencia opcionalmente a la Solicitud o a su detalle
+/// (ver <c>RegistrarReintentoManejador</c>). Usa PK <see cref="long"/>
+/// autoincremental y referencia opcionalmente a la Solicitud o a su detalle
 /// (masivos), nunca ambas a la vez.
 /// </summary>
 [Table("Reintento", Schema = "Equisigner")]

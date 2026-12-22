@@ -1,21 +1,20 @@
 using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Equisigner.Core.Utilitarios;
 using Equisigner.Features.Firmas.CatalogoCredenciales;
 using Equisigner.Features.Firmas.Notificaciones.EnviarNotificacionSolicitud;
-using Equisigner.Features.Firmas.Solicitud.ObtenerSolicitudPorGuid;
 using Equisigner.Infrastructure.AlmacenDocumentos;
 using Equisigner.Infrastructure.Persistence;
-using Equisigner.Core.Utilitarios;
 
 namespace Equisigner.Features.Firmas.Solicitud.EnviarSolicitudDetalle;
 
 /// <summary>
-/// Equivalente a <c>Modelos/SolicitudDetalle.cs::Enviar</c> (<c>Gestion/Solicitud/Detalle/Enviar</c>).
 /// Tras firmar el detalle de un orden, toma el siguiente detalle pendiente (Guardado y SolicitudValida = 0,
-/// menor Orden), le actualiza el documento con el recien firmado y envia el correo de solicitud de firma.
+/// menor Orden), le actualiza el documento con el recién firmado y envía el correo de solicitud de firma.
 /// Si ya no hay detalles pendientes y la solicitud maestra tiene FirmarP12 = 1, estampa el QR final
-/// (credencial FIRMARDOCUMENTOQR) y envia el correo de firmado con el documento adjunto.
+/// (credencial FIRMARDOCUMENTOQR) y envía el correo de firmado con el documento adjunto.
+/// Devuelve <c>null</c> cuando no quedan detalles pendientes.
 /// </summary>
 public class EnviarSolicitudDetalleManejador(
     IFabricaContextoBaseDatos fabricaContexto,
@@ -28,91 +27,63 @@ public class EnviarSolicitudDetalleManejador(
     private const string IdentificadorFirmarDocumentoQr = "FIRMARDOCUMENTOQR";
     private const string PlantillaFirmado = "PLANTILLACORREOELECTRONICOFIRMADO";
 
-    public async Task<RespuestaEnvelopeDto<EnviarSolicitudDetalleDatosDto>> EjecutarAsync(Guid guidAnterior, Guid guidDocumento, Guid guid, CancellationToken cancellationToken = default)
+    public async Task<EnviarSolicitudDetalleRespuestaDto?> EjecutarAsync(Guid guidDocumento, Guid guid, CancellationToken cancellationToken = default)
     {
-        try
+        await using var dbContext = await fabricaContexto.CrearDbContextEquisignerAsync();
+
+        var estadoGuardadoId = await dbContext.ObtenerEstadoIdAsync(CodigosCatalogo.Estados.Guardado, cancellationToken);
+
+        var siguiente = await dbContext.SolicitudesDetalle
+            .Include(d => d.Solicitud)
+            .ThenInclude(s => s!.Entidad)
+            .Where(d => d.SolicitudId == guid && d.EstadoId == estadoGuardadoId && d.SolicitudValida == 0)
+            .OrderBy(d => d.Orden)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (siguiente is not null)
         {
-            await using var dbContext = await fabricaContexto.CrearDbContextEquisignerAsync();
+            var contenido = await ObtenerDocumentoFirmadoAsync(dbContext, guidDocumento, cancellationToken);
 
-            var estadoGuardadoId = await dbContext.Estados
-                .Where(e => e.IdLegacy == ConstantesLegacy.Estados.Guardado)
-                .Select(e => e.Id)
-                .FirstOrDefaultAsync(cancellationToken);
-
-            var siguiente = await dbContext.SolicitudesDetalle
-                .Include(d => d.Solicitud)
-                .ThenInclude(s => s!.Entidad)
-                .Where(d => d.SolicitudId == guid && d.EstadoId == estadoGuardadoId && d.SolicitudValida == 0)
-                .OrderBy(d => d.Orden)
-                .FirstOrDefaultAsync(cancellationToken);
-
-            if (siguiente is not null)
+            if (contenido is not null)
             {
-                var contenido = await ObtenerDocumentoFirmadoAsync(dbContext, guidDocumento, cancellationToken);
+                var documentoDestino = await dbContext.Documentos
+                    .FirstOrDefaultAsync(d => d.SolicitudDetalleId == siguiente.Id, cancellationToken);
 
-                if (contenido is not null)
+                if (documentoDestino is not null)
                 {
-                    var documentoDestino = await dbContext.Documentos
-                        .FirstOrDefaultAsync(d => d.SolicitudDetalleId == siguiente.Id, cancellationToken);
-
-                    if (documentoDestino is not null)
-                    {
-                        await documentoDestino.GuardarContenidoAsync(almacenDocumentos, guid, contenido, cancellationToken);
-                        await dbContext.SaveChangesAsync(cancellationToken);
-                    }
+                    await documentoDestino.GuardarContenidoAsync(almacenDocumentos, guid, contenido, cancellationToken);
+                    await dbContext.SaveChangesAsync(cancellationToken);
                 }
-
-                await enviarNotificacionSolicitudManejador.EjecutarAsync(new EnviarNotificacionSolicitudSolicitudDto
-                {
-                    SolicitudId = guid,
-                    EntidadId = siguiente.Solicitud!.EntidadId,
-                    Identificacion = siguiente.Identificacion ?? string.Empty,
-                    Email = siguiente.Email ?? string.Empty,
-                    EmailNotificantes = siguiente.EmailNotificantes,
-                    Codigo = siguiente.Solicitud.Codigo,
-                    UrlFirma = siguiente.UrlFirma ?? string.Empty
-                }, cancellationToken);
-
-                return new RespuestaEnvelopeDto<EnviarSolicitudDetalleDatosDto>
-                {
-                    Codigo = 200,
-                    Mensaje = "Éxito",
-                    Datos = new EnviarSolicitudDetalleDatosDto
-                    {
-                        Id = siguiente.Id,
-                        SolicitudId = siguiente.SolicitudId,
-                        Email = siguiente.Email,
-                        Orden = siguiente.Orden
-                    }
-                };
             }
 
-            var maestra = await dbContext.Solicitudes
-                .Include(s => s.Entidad)
-                .FirstOrDefaultAsync(s => s.Id == guid, cancellationToken);
-
-            if (maestra is not null && maestra.FirmarP12 == 1)
+            await enviarNotificacionSolicitudManejador.EjecutarAsync(new EnviarNotificacionSolicitudSolicitudDto
             {
-                await NotificarFirmaFinalConQrAsync(dbContext, maestra, guid, cancellationToken);
-            }
+                SolicitudId = guid,
+                EntidadId = siguiente.Solicitud!.EntidadId,
+                Identificacion = siguiente.Identificacion ?? string.Empty,
+                Email = siguiente.Email ?? string.Empty,
+                EmailNotificantes = siguiente.EmailNotificantes,
+                Codigo = siguiente.Solicitud.Codigo,
+                UrlFirma = siguiente.UrlFirma ?? string.Empty
+            }, cancellationToken);
 
-            return new RespuestaEnvelopeDto<EnviarSolicitudDetalleDatosDto>
+            return new EnviarSolicitudDetalleRespuestaDto
             {
-                Codigo = 200,
-                Mensaje = "No se encontraron solicitudes",
-                Datos = null
+                Id = siguiente.Id,
+                SolicitudId = siguiente.SolicitudId,
+                Email = siguiente.Email,
+                Orden = siguiente.Orden
             };
         }
-        catch (Exception e)
-        {
-            logger.LogError(e, "Error al enviar el siguiente detalle de la solicitud {Guid}", guid);
-            return new RespuestaEnvelopeDto<EnviarSolicitudDetalleDatosDto>
-            {
-                Codigo = 500,
-                Mensaje = "Error al Enviar Solicitud Detalle: " + e.Message,
-                Datos = null
-            };
-        }
+
+        var maestra = await dbContext.Solicitudes
+            .Include(s => s.Entidad)
+            .FirstOrDefaultAsync(s => s.Id == guid, cancellationToken);
+
+        if (maestra is not null && maestra.FirmarP12 == 1)
+            await NotificarFirmaFinalConQrAsync(dbContext, maestra, guid, cancellationToken);
+
+        return null;
     }
 
     private async Task<byte[]?> ObtenerDocumentoFirmadoAsync(BddEquisignerContext dbContext, Guid guidDocumento, CancellationToken cancellationToken)

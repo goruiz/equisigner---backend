@@ -3,8 +3,7 @@ using System.Text.Json.Serialization;
 namespace Equisigner.Features.Firmas.Solicitud.FirmarSolicitud.Infraestructura;
 
 /// <summary>
-/// Resultado generico de una operacion contra ECLISOFT, equivalente al patron
-/// IRespuesta&lt;T&gt; usado en cada metodo del legacy Modelos/Firma.cs.
+/// Resultado generico de una operacion contra ECLISOFT, con indicador de exito y mensaje.
 /// </summary>
 public class EclisoftResultadoDto<T>
 {
@@ -13,7 +12,7 @@ public class EclisoftResultadoDto<T>
     public string? Mensaje { get; set; }
 }
 
-/// <summary>Datos devueltos por la autenticacion ECLISOFT (equivalente a Autenticacion.AResultado).</summary>
+/// <summary>Datos devueltos por la autenticacion ECLISOFT.</summary>
 public class EclisoftAutenticacionDto
 {
     [JsonPropertyName("id_token")]
@@ -23,7 +22,7 @@ public class EclisoftAutenticacionDto
     public string? Otp { get; set; }
 }
 
-/// <summary>Datos del cliente enviados a ECLISOFT al crear la solicitud (equivalente a Entidades.Microservicio.Cliente.Resultado).</summary>
+/// <summary>Datos del cliente enviados a ECLISOFT al crear la solicitud.</summary>
 public class EclisoftClienteDto
 {
     public string? Nombres { get; set; }
@@ -37,7 +36,7 @@ public class EclisoftClienteDto
     public string? Email { get; set; }
 }
 
-/// <summary>Posicion de firma de un documento (equivalente a FirmarDocumento.FDocumentos).</summary>
+/// <summary>Posicion de firma de un documento.</summary>
 public class EclisoftDocumentoFirmaDto
 {
     [JsonPropertyName("id")]
@@ -51,9 +50,7 @@ public class EclisoftDocumentoFirmaDto
 }
 
 /// <summary>
-/// Datos del cliente enviados a ECLISOFT Onboarding al subir el documento de firma certificada
-/// (equivalente a Entidades.Microservicio.Cliente.Resultado, consumido por
-/// SolicitudREST.PostFormDataFileOnboarding del legacy).
+/// Datos del cliente enviados a ECLISOFT Onboarding al subir el documento de firma certificada.
 /// </summary>
 public class EclisoftOnboardingClienteDto
 {
@@ -69,8 +66,7 @@ public class EclisoftOnboardingClienteDto
 }
 
 /// <summary>
-/// Resultado de la creacion de la solicitud de firma certificada en ECLISOFT Onboarding
-/// (equivalente a Entidades.Firma.SolicitarInformacion.SIResultado del legacy).
+/// Resultado de la creacion de la solicitud de firma certificada en ECLISOFT Onboarding.
 /// </summary>
 public class EclisoftOnboardingResultadoDto
 {
@@ -81,7 +77,7 @@ public class EclisoftOnboardingResultadoDto
     public List<EclisoftOnboardingDocumentoDto>? Documentos { get; set; }
 }
 
-/// <summary>Documento devuelto por ECLISOFT Onboarding tras la subida (equivalente a SolicitarInformacion.documents).</summary>
+/// <summary>Documento devuelto por ECLISOFT Onboarding tras la subida.</summary>
 public class EclisoftOnboardingDocumentoDto
 {
     public int Id { get; set; }

@@ -1,10 +1,8 @@
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
-using Equisigner.Features.Firmas.Estado;
 using Equisigner.Features.Firmas.Notificaciones.EnviarNotificacionSolicitud;
 using Equisigner.Features.Firmas.Redireccion.EnviarRedireccionCrm;
 using Equisigner.Features.Firmas.Redireccion.EnviarRedireccionSolicitud;
-using Equisigner.Features.Firmas.Solicitud.Crear;
 using Equisigner.Infrastructure.Persistence;
 using Equisigner.Core.Excepciones;
 using Equisigner.Core.Utilitarios;
@@ -12,14 +10,13 @@ using Equisigner.Core.Utilitarios;
 namespace Equisigner.Features.Firmas.Solicitud.RechazarSolicitud;
 
 /// <summary>
-/// Equivalente al legacy <c>Solicitud.Rechazar(ViewModels.RechazarDocumento)</c> (Modelos/Solicitud.cs):
-/// marca la solicitud original como valida, crea una nueva solicitud hija con estado "Rechazado"
+/// Marca la solicitud original como valida, crea una nueva solicitud hija con estado "Rechazado"
 /// (IdDependiente apuntando a la original), envia la notificacion de rechazo y ejecuta la
 /// redireccion best-effort hacia la aplicacion cliente.
 ///
 /// Si el guid es de un <c>SolicitudDetalle</c> (firmante de una solicitud masiva), el rechazo se registra
-/// como un nuevo detalle de la misma solicitud maestra, igual que al firmar. El legacy lo guardaba en
-/// <c>Solicitud</c> sin invalidar el detalle, por lo que el enlace rechazado seguia habilitado.
+/// como un nuevo detalle de la misma solicitud maestra, igual que al firmar, e invalida el detalle
+/// original para que el enlace rechazado deje de estar habilitado.
 /// </summary>
 public class RechazarSolicitudManejador(
     IFabricaContextoBaseDatos fabricaContexto,
@@ -30,8 +27,8 @@ public class RechazarSolicitudManejador(
 {
     private const string IdentificadorPlantillaRechazo = "PLANTILLACORREOELECTRONICORECHAZADO";
 
-    /// <summary>Rechaza la solicitud y devuelve los datos con identificadores legacy.</summary>
-    public async Task<CrearSolicitudRespuestaLegacyDto> EjecutarAsync(RechazarSolicitudSolicitudDto solicitud)
+    /// <summary>Rechaza la solicitud y devuelve la solicitud de rechazo creada.</summary>
+    public async Task<RechazarSolicitudRespuestaDto> EjecutarAsync(RechazarSolicitudSolicitudDto solicitud)
     {
         var resultado = await validador.ValidateAsync(solicitud);
         if (!resultado.IsValid)
@@ -42,13 +39,13 @@ public class RechazarSolicitudManejador(
         await using var dbContext = await fabricaContexto.CrearDbContextEquisignerAsync();
 
         var solicitudOriginal = await dbContext.Solicitudes
-            .FirstOrDefaultAsync(s => s.Id == solicitud.Guid);
+            .FirstOrDefaultAsync(s => s.Id == solicitud.SolicitudId);
 
         var detalleOriginal = solicitudOriginal is null
             ? await dbContext.SolicitudesDetalle
                 .Include(d => d.Solicitud)
-                .FirstOrDefaultAsync(d => d.Id == solicitud.Guid && d.Solicitud != null)
-                ?? throw new NotFoundAppException("Solicitud", solicitud.Guid)
+                .FirstOrDefaultAsync(d => d.Id == solicitud.SolicitudId && d.Solicitud != null)
+                ?? throw new NotFoundAppException("Solicitud", solicitud.SolicitudId)
             : null;
 
         if (detalleOriginal?.SolicitudValida == 1)
@@ -57,45 +54,26 @@ public class RechazarSolicitudManejador(
         var entidadOriginalId = solicitudOriginal?.EntidadId ?? detalleOriginal!.Solicitud!.EntidadId;
 
         var entidad = await dbContext.EntidadesFirma
-            .Include(e => e.Aplicacion)
             .FirstOrDefaultAsync(e => e.Id == entidadOriginalId)
             ?? throw new ValidacionAppException("No se encontro la entidad de la solicitud original.");
 
-        if (entidad.IdLegacy is not > 0 || entidad.Aplicacion?.IdLegacy is not > 0)
-            throw new ValidacionAppException("La entidad o su aplicacion no tiene un identificador legacy valido.");
-
-        if ((solicitud.Entidad.HasValue && solicitud.Entidad != entidad.IdLegacy)
-            || (solicitud.EntidadId.HasValue && solicitud.EntidadId != entidad.IdLegacy)
-            || (solicitud.EntidadGuid.HasValue && solicitud.EntidadGuid != entidad.Id))
+        if (solicitud.EntidadId != entidad.Id)
             throw new ValidacionAppException("La entidad indicada no corresponde a la solicitud original.");
 
-        Guid? subEntidadId = null;
-        if (solicitud.SubEntidadId is > 0)
-        {
-            subEntidadId = await dbContext.EntidadesFirma.AsNoTracking()
-                .Where(e => e.IdLegacy == solicitud.SubEntidadId.Value)
-                .Select(e => (Guid?)e.Id)
-                .FirstOrDefaultAsync()
-                ?? throw new ValidacionAppException("No se encontro la subentidad indicada.");
-        }
+        if (solicitud.SubEntidadId.HasValue
+            && !await dbContext.EntidadesFirma.AsNoTracking().AnyAsync(e => e.Id == solicitud.SubEntidadId.Value))
+            throw new ValidacionAppException("No se encontro la subentidad indicada.");
 
-        var entidadRespuesta = CrearSolicitudEntidadLegacyDto.Crear(entidad, entidad.IdLegacy.Value, entidad.Aplicacion.IdLegacy.Value);
-        var estadoRechazadoId = await dbContext.Estados
-                .Where(e => e.IdLegacy == ConstantesLegacy.Estados.Rechazado)
-                .Select(e => e.Id)
-                .FirstOrDefaultAsync();
-
-        if (estadoRechazadoId == Guid.Empty)
-            throw new NotFoundAppException("Estado 'Rechazado' no encontrado en la correlacion de estados.");
+        var estadoRechazadoId = await dbContext.ObtenerEstadoIdAsync(CodigosCatalogo.Estados.Rechazado);
 
         var nuevaSolicitud = new SolicitudEntidad
         {
             Id = Guid.NewGuid(),
             EstadoId = estadoRechazadoId,
             EntidadId = entidad.Id,
-            SubEntidadId = subEntidadId,
+            SubEntidadId = solicitud.SubEntidadId,
             Codigo = solicitud.Codigo,
-            IdDependiente = solicitud.Guid,
+            IdDependiente = solicitud.SolicitudId,
             Identificacion = solicitud.Identificacion,
             Email = solicitud.Email,
             Celular = solicitud.Celular,
@@ -128,7 +106,7 @@ public class RechazarSolicitudManejador(
             await transaccion.CommitAsync();
         }
 
-        // Equivalente a Notificaciones.EnviarCorreoElectronico(tipo: 3) del legacy: best-effort.
+        // Notificacion de rechazo (best-effort).
         await enviarNotificacionManejador.EjecutarAsync(new EnviarNotificacionSolicitudSolicitudDto
         {
             SolicitudId = nuevaSolicitud.Id,
@@ -140,7 +118,7 @@ public class RechazarSolicitudManejador(
             IdentificadorPlantilla = IdentificadorPlantillaRechazo
         });
 
-        // Equivalente a modeloRedireccion.Enviar(...) y modeloRedireccion.SolicitarRechazo(...) del legacy.
+        // Callback HTTP hacia la aplicacion cliente (best-effort).
         await enviarRedireccionManejador.EjecutarAsync(new EnviarRedireccionSolicitudSolicitudDto
         {
             SolicitudId = nuevaSolicitud.Id,
@@ -151,34 +129,21 @@ public class RechazarSolicitudManejador(
             Resultado = "Rechazado"
         });
 
-        // Equivalente a modeloRedireccion.SolicitarRechazo(solicitud, entidad) del legacy: despacha
-        // el evento hacia los sub-sistemas CRM configurados en Aplicacion.Metodos.
+        // Despacha el evento hacia los sistemas CRM configurados en Aplicacion.Metodos.
         // Best-effort: nunca debe interrumpir el rechazo de la solicitud ya confirmado.
-        await enviarRedireccionCrmManejador.EjecutarParaSolicitudAsync(dbContext, entidad, nuevaSolicitud, ConstantesLegacy.Estados.Rechazado);
+        await enviarRedireccionCrmManejador.EjecutarParaSolicitudAsync(dbContext, entidad, nuevaSolicitud, CodigosCatalogo.Estados.Rechazado);
 
-        return new CrearSolicitudRespuestaLegacyDto
+        return new RechazarSolicitudRespuestaDto
         {
             Id = nuevaSolicitud.Id,
-            EstadoId = ConstantesLegacy.Estados.Rechazado,
-            EntidadId = entidad.IdLegacy.Value,
-            Entidad = entidadRespuesta,
-            SubEntidadId = solicitud.SubEntidadId is > 0 ? solicitud.SubEntidadId.Value : 0,
-            TipoId = null,
-            Usuario = nuevaSolicitud.Usuario,
-            IdDependiente = nuevaSolicitud.IdDependiente,
-            Codigo = nuevaSolicitud.Codigo,
+            SolicitudOriginalId = solicitud.SolicitudId,
+            EstadoId = nuevaSolicitud.EstadoId,
+            EntidadId = nuevaSolicitud.EntidadId,
+            SubEntidadId = nuevaSolicitud.SubEntidadId,
             Identificacion = nuevaSolicitud.Identificacion,
-            Celular = nuevaSolicitud.Celular,
-            Email = nuevaSolicitud.Email,
+            MotivoRechazo = solicitud.MotivoRechazo,
             FechaIngreso = nuevaSolicitud.FechaIngreso,
-            FechaVigencia = nuevaSolicitud.FechaVigencia,
-            IngresoGestorDocumental = nuevaSolicitud.IngresoGestorDocumental,
-            SignUuid = nuevaSolicitud.SignUuid,
-            DocId = nuevaSolicitud.DocId,
-            UrlFirma = nuevaSolicitud.UrlFirma,
-            MotivoRechazo = nuevaSolicitud.MotivoRechazo,
-            SolicitudValida = nuevaSolicitud.SolicitudValida,
-            EmailNotificantes = string.Empty
+            FechaVigencia = nuevaSolicitud.FechaVigencia
         };
     }
 

@@ -4,13 +4,8 @@ using System.ComponentModel.DataAnnotations.Schema;
 namespace Equisigner.Features.Firmas.Solicitud;
 
 /// <summary>
-/// Solicitud de firma electronica individual, migrada desde el sistema legacy Equisigner (tabla
-/// original "Solicitud"). Es el nucleo del flujo de firma: generacion, firma (con/sin OTP),
-/// rechazo, anulacion y reprocesos. Usa PK Guid nativa (validada en produccion, columna
-/// almacenada como varchar(300)) - no requiere tabla de correlacion.
-/// Esquema real de produccion (validado via sys.columns, distinto del codigo legacy C#): incluye
-/// SubEntidadId (FK adicional a Entidad, no declarada en el codigo legacy Entidades/Solicitud.cs).
-/// Ver Docs/09-Modulo-NucleoFirmas.md del repo origen de Equisigner.
+/// Solicitud de firma electronica individual. Es el nucleo del flujo de firma: generacion, firma (con/sin OTP),
+/// rechazo, anulacion y reprocesos. Usa PK Guid; incluye SubEntidadId (FK adicional a Entidad).
 /// </summary>
 [Table("Solicitud", Schema = "Equisigner")]
 public class SolicitudEntidad
@@ -26,7 +21,7 @@ public class SolicitudEntidad
     public Guid EntidadId { get; set; }
     public Entidad.EntidadFirmaEntidad? Entidad { get; set; }
 
-    /// <summary>Sub-entidad opcional (FK adicional confirmada en produccion, ausente en el codigo legacy C#).</summary>
+    /// <summary>Sub-entidad opcional.</summary>
     [ForeignKey(nameof(SubEntidad))]
     public Guid? SubEntidadId { get; set; }
     public Entidad.EntidadFirmaEntidad? SubEntidad { get; set; }
@@ -35,7 +30,7 @@ public class SolicitudEntidad
     public Guid? TipoId { get; set; }
     public Tipo.TipoEntidad? Tipo { get; set; }
 
-    /// <summary>Usuario que origino la solicitud (texto libre; sin FK real en produccion, confirmado en legacy).</summary>
+    /// <summary>Usuario que origino la solicitud (texto libre; sin FK).</summary>
     [MaxLength(200)]
     public string? Usuario { get; set; }
 

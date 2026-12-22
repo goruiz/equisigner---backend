@@ -3,7 +3,7 @@ using QRCoder;
 namespace Equisigner.Features.Firmas.Solicitud.FirmarSolicitud.Infraestructura;
 
 /// <summary>
-/// Genera la imagen QR de firma, equivalente a Utilitarios/GenerarQR.Generar del legacy Equisigner.
+/// Genera la imagen QR de firma.
 /// </summary>
 public static class GenerarQrUtilitario
 {

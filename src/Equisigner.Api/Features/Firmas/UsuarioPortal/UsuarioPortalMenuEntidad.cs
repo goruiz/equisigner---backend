@@ -6,8 +6,7 @@ using Equisigner.Core.Dominio;
 namespace Equisigner.Features.Firmas.UsuarioPortal;
 
 /// <summary>
-/// Relacion N:N entre <see cref="UsuarioPortalEntidad"/> y <see cref="MenuEntidad"/>, migrada
-/// desde el sistema legacy Equisigner (tabla original "UsuarioPortalMenu"). Define que opciones
+/// Relacion N:N entre <see cref="UsuarioPortalEntidad"/> y <see cref="MenuEntidad"/>. Define que opciones
 /// de menu tiene habilitadas cada usuario del portal administrativo/interno.
 /// </summary>
 [Table("UsuarioPortalMenu", Schema = "Equisigner")]

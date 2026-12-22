@@ -5,8 +5,8 @@ public class ObtenerTodosEntidadesRespuestaDto
 {
     public required Guid Id { get; set; }
 
-    /// <summary>Identificador numérico legacy (nulo en registros creados directamente en destino).</summary>
-    public long? IdLegacy { get; set; }
+    /// <summary>Código estable de la entidad (solo las que tienen reglas de negocio propias).</summary>
+    public string? Codigo { get; set; }
     public required string Descripcion { get; set; }
     public int? Otp { get; set; }
     public required int MesesVigencia { get; set; }

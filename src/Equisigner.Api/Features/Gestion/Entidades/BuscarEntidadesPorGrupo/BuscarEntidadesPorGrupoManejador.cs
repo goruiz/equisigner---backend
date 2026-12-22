@@ -4,10 +4,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Equisigner.Features.Gestion.Entidades.BuscarEntidadesPorGrupo;
 
-/// <summary>Entidad asignada a un grupo (activa o desactivadamente). <c>EntidadId</c> es el id público numérico (<c>IdLegacy</c>).</summary>
+/// <summary>Entidad asignada a un grupo (activa o desactivada).</summary>
 public class EntidadDeGrupoRespuestaDto
 {
-    public long EntidadId { get; set; }
+    public Guid EntidadId { get; set; }
     public string Descripcion { get; set; }
     public bool ConexionActiva { get; set; }
 }
@@ -27,7 +27,7 @@ public class BuscarEntidadesPorGrupoManejador(IFabricaContextoBaseDatos fabricaC
             .OrderBy(a => a.Entidad.Descripcion).ThenBy(a => a.Id)
             .Select(a => new EntidadDeGrupoRespuestaDto
             {
-                EntidadId = a.Entidad.IdLegacy ?? 0,
+                EntidadId = a.EntidadId,
                 Descripcion = a.Entidad.Descripcion,
                 ConexionActiva = a.ConexionActiva
             })

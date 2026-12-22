@@ -13,8 +13,7 @@ using Equisigner.Core.Utilitarios;
 namespace Equisigner.Features.Firmas.Solicitud.FirmarSolicitudDetalle;
 
 /// <summary>
-/// Equivalente a <c>Modelos/SolicitudDetalle.cs::Firmar</c> (<c>Gestion/Solicitud/Detalle/Firmar</c>):
-/// firma en ECLISOFT los documentos de un detalle de solicitud y persiste un nuevo
+/// Firma en ECLISOFT los documentos de un detalle de solicitud y persiste un nuevo
 /// <see cref="SolicitudDetalleEntidad"/> firmado bajo la solicitud maestra, con sus documentos firmados.
 /// </summary>
 public class FirmarSolicitudDetalleManejador(
@@ -35,10 +34,6 @@ public class FirmarSolicitudDetalleManejador(
     private const string IdentificadorGenerarOtp = "ECLISOFTGENERAROTP";
     private const string IdentificadorFirmarDocumento = "ECLISOFTFIRMARDOCUMENTO";
     private const string IdentificadorConsultarDocumentoFirmado = "ECLISOFTCONSULTARDOCUMENTOFIRMADO";
-
-    // Equivalente a Constantes.PosicionesFirma.Lista del legacy: 3 columnas x 9 filas, orden 1..27.
-    private static readonly int[] FilasY1 = [750, 660, 570, 480, 390, 300, 210, 120, 30];
-    private static readonly int[] ColumnasX = [10, 200, 400];
 
     public async Task<FirmarSolicitudDetalleRespuestaDto> EjecutarAsync(FirmarSolicitudDetalleSolicitudDto solicitud, CancellationToken cancellationToken = default)
     {
@@ -61,7 +56,7 @@ public class FirmarSolicitudDetalleManejador(
             .Where(d => d.IdDependiente == solicitud.Guid
                 && d.SolicitudId == solicitud.GuidMaestro
                 && d.Identificacion == solicitud.Identificacion
-                && d.Estado != null && d.Estado.IdLegacy == ConstantesLegacy.Estados.Firmado)
+                && d.Estado != null && d.Estado.Codigo == CodigosCatalogo.Estados.Firmado)
             .OrderByDescending(d => d.FechaIngreso)
             .ThenByDescending(d => d.Id)
             .FirstOrDefaultAsync(cancellationToken);
@@ -81,12 +76,7 @@ public class FirmarSolicitudDetalleManejador(
             return CrearRespuesta(detalleFirmado);
         }
 
-        var estadoFirmadoId = await dbContext.Estados
-            .Where(e => e.IdLegacy == ConstantesLegacy.Estados.Firmado)
-            .Select(e => e.Id)
-            .FirstOrDefaultAsync(cancellationToken);
-        if (estadoFirmadoId == Guid.Empty)
-            throw new ReglaNegocioException("No se encontro el estado Firmado.");
+        var estadoFirmadoId = await dbContext.ObtenerEstadoIdAsync(CodigosCatalogo.Estados.Firmado, cancellationToken);
 
         var cliente = await dbContext.Clientes
             .FirstOrDefaultAsync(c => c.Identificacion == solicitud.Identificacion, cancellationToken);
@@ -98,23 +88,23 @@ public class FirmarSolicitudDetalleManejador(
         var nuevoDetalle = new SolicitudDetalleEntidad
         {
             Id = Guid.NewGuid(),
-            SolicitudId = solicitud.GuidMaestro,
-            EstadoId = estadoFirmadoId,
-            IdDependiente = solicitud.Guid,
-            Identificacion = solicitud.Identificacion,
-            Email = solicitud.Email,
+        SolicitudId = solicitud.GuidMaestro,
+        EstadoId = estadoFirmadoId,
+        IdDependiente = solicitud.Guid,
+        Identificacion = solicitud.Identificacion,
+        Email = solicitud.Email,
             EmailNotificantes = solicitud.EmailNotificantes,
-            Celular = solicitud.Celular ?? string.Empty,
-            FechaIngreso = FechaEcuador.Ahora,
-            FechaVigencia = FechaEcuador.Ahora.AddMonths(entidad.MesesVigencia),
-            IngresoGestorDocumental = solicitud.IngresoGestorDocumental,
-            SignUuid = signUuid,
-            DocId = docId,
+        Celular = solicitud.Celular ?? string.Empty,
+        FechaIngreso = FechaEcuador.Ahora,
+        FechaVigencia = FechaEcuador.Ahora.AddMonths(entidad.MesesVigencia),
+        IngresoGestorDocumental = solicitud.IngresoGestorDocumental,
+        SignUuid = signUuid,
+        DocId = docId,
             UrlFirma = string.Empty,
             MotivoRechazo = string.Empty,
-            SolicitudValida = 0,
+        SolicitudValida = 0,
             Usuario = solicitud.Usuario,
-            Orden = int.Parse(solicitud.Orden)
+        Orden = int.Parse(solicitud.Orden)
         };
 
         dbContext.SolicitudesDetalle.Add(nuevoDetalle);
@@ -170,7 +160,7 @@ public class FirmarSolicitudDetalleManejador(
                     };
 
                     var (exitoso, mensaje) = await subirDocumentoGestorDocumentalManejador.EjecutarAsync(
-                        entidad, documentoGestor, entidad.IdLegacy ?? 0, cancellationToken);
+                        entidad, documentoGestor, cancellationToken);
 
                     if (!exitoso)
                     {
@@ -215,36 +205,22 @@ public class FirmarSolicitudDetalleManejador(
 
     private static FirmarSolicitudDetalleRespuestaDto CrearRespuesta(SolicitudDetalleEntidad detalle) => new()
     {
-        Codigo = 200,
-        Mensaje = "Exito",
-        Datos = new FirmarSolicitudDetalleDatosDto
-        {
-            Id = detalle.Id,
-            SolicitudId = detalle.SolicitudId,
-            EstadoId = detalle.EstadoId,
-            IdDependiente = detalle.IdDependiente,
-            Identificacion = detalle.Identificacion,
-            Email = detalle.Email,
-            Celular = detalle.Celular,
-            FechaIngreso = detalle.FechaIngreso,
-            FechaVigencia = detalle.FechaVigencia,
-            IngresoGestorDocumental = detalle.IngresoGestorDocumental,
-            DescripcionIngresoGestorDocumental = detalle.DescripcionIngresoGestorDocumental,
-            SignUuid = detalle.SignUuid,
-            DocId = detalle.DocId,
-            SolicitudValida = detalle.SolicitudValida,
-            Orden = detalle.Orden
-        }
+        Id = detalle.Id,
+        SolicitudId = detalle.SolicitudId,
+        EstadoId = detalle.EstadoId,
+        IdDependiente = detalle.IdDependiente,
+        Identificacion = detalle.Identificacion,
+        Email = detalle.Email,
+        Celular = detalle.Celular,
+        FechaIngreso = detalle.FechaIngreso,
+        FechaVigencia = detalle.FechaVigencia,
+        IngresoGestorDocumental = detalle.IngresoGestorDocumental,
+        DescripcionIngresoGestorDocumental = detalle.DescripcionIngresoGestorDocumental,
+        SignUuid = detalle.SignUuid,
+        DocId = detalle.DocId,
+        SolicitudValida = detalle.SolicitudValida,
+        Orden = detalle.Orden
     };
-
-    private static string ObtenerPosicion(int orden)
-    {
-        var indice = orden - 1;
-        var x = ColumnasX[indice % 3];
-        var y = FilasY1[indice / 3];
-        var ancho = indice % 3 == 0 ? 140 : 140;
-        return $"{x},{y},{x + ancho},{y + 60}";
-    }
 
     private async Task<(List<byte[]> Archivos, string SignUuid, string DocId, IntentoFirmaEntidad Intento)> FirmarEnEclisoftAsync(
         Equisigner.Infrastructure.Persistence.BddEquisignerContext dbContext,
@@ -277,9 +253,9 @@ public class FirmarSolicitudDetalleManejador(
         var clienteEclisoft = new EclisoftClienteDto
         {
             Nombres = cliente?.Nombres,
-            Identificacion = solicitud.Identificacion,
-            Email = solicitud.Email,
-            Celular = solicitud.Celular,
+        Identificacion = solicitud.Identificacion,
+        Email = solicitud.Email,
+        Celular = solicitud.Celular,
             Provincia = cliente?.Provincia,
             Ciudad = cliente?.Ciudad,
             Direccion = cliente?.Direccion,
@@ -338,8 +314,8 @@ public class FirmarSolicitudDetalleManejador(
 
         var credencialFirmar = await BuscarCredencialAsync(IdentificadorFirmarDocumento, cancellationToken);
 
-        // Legacy: la posicion se obtiene de la tabla por Orden y la pagina proviene del request.
-        var posicion = ObtenerPosicion(int.Parse(solicitud.Orden));
+        // La posicion se obtiene de la rejilla fija por Orden y la pagina proviene del request.
+        var posicion = ConstantesNegocio.PosicionesFirma.Lista[int.Parse(solicitud.Orden)];
         var pagina = !string.IsNullOrWhiteSpace(solicitud.Pagina) ? solicitud.Pagina : "0";
 
         var posiciones = documentos

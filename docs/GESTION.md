@@ -22,9 +22,9 @@ Cada caso de uso es un manejador (`*Manejador`, registrado por convención) con 
 Firmas, **los casos de uso de Gestión no tienen `PuntoEntrada` propio**: la única superficie HTTP del módulo es la fachada
 `/Gestion/*` (no hay rutas `/api/gestion/*` duplicadas). Los endpoints solo enlazan, invocan y mapean (`Mapeadores.cs`).
 
-## Esquema (migración `AgregarModuloGestion`)
+## Esquema (migración `Inicial`)
 
-Esquema `Equisigner`. Las cinco tablas son nuevas; no se modifica ninguna tabla existente.
+Esquema `Equisigner`. Son las cinco tablas del módulo.
 
 | Tabla | Columnas | Restricciones |
 |---|---|---|
@@ -37,23 +37,19 @@ Esquema `Equisigner`. Las cinco tablas son nuevas; no se modifica ninguna tabla 
 Notas:
 
 - `Entidad` es la tabla de Firmas (`EntidadFirmaEntidad`); no se duplica.
-- El script revisado (`dotnet ef migrations script InicialEquisigner AgregarModuloGestion`) solo contiene `CREATE TABLE`, `INSERT` del catálogo de
-  permisos y `CREATE INDEX`. El bloque `IF EXISTS (... identity_columns ...) SET IDENTITY_INSERT` que EF genera alrededor del `INSERT` es inofensivo
-  (la tabla no tiene identidad, por lo que no se ejecuta).
 - La migración se aplicó y probó contra SQL Server (LocalDB) al arrancar la API en Development (ver "Verificación").
 - **Siembra del catálogo de permisos**: `HasData` es idempotente por clave primaria y forma parte de la migración. Los ids replican
-  `ConstantesLegacy.PermisosDeVisualizacion` (Normal = 1, Administrador = 2) para ser compatibles con datos legacy; la descripción del 1 es
+  `ConstantesNegocio.PermisosDeVisualizacion` (Normal = 1, Administrador = 2); la descripción del 1 es
   "Visualizador" (la que muestra el contrato) y la del 2 "Administrador" (comparación exacta en el frontend).
 
-## Identificadores públicos de catálogos (`IdLegacy`)
+## Identificadores públicos de catálogos
 
-El frontend usa números para estado, entidad y tipo (`estadoId: 2`), mientras que las tablas de Firmas usan `Guid`. La fachada expone como id
-público el **`IdLegacy`** (el mismo criterio que ya aplica `BuscarSolicitudUnicaSinDocumento`). Consecuencias:
+Los catálogos de Firmas (estado, entidad, tipo) se identifican con su `Guid`, tanto en las rutas nativas como en la fachada: `estadoId`, `entidadId`, `tipoId`
+son `Guid` (string en JSON) y los elementos de catálogo tienen la forma `{ id, descripcion }`. Consecuencias:
 
-- `Estado/Buscar` y `Entidad/Buscar` solo listan filas con `IdLegacy`; las creadas directamente en destino sin `IdLegacy` no son direccionables
-  desde el frontend (hoy el catálogo viene del ETL, que siempre lo informa).
-- `Grupo/AgregarEntidad`, `QuitarEntidad` y los filtros `estadoId`/`entidadId`/`tipoId` resuelven `IdLegacy` → `Guid`. Un id público que no existe
-  en `Solicitud/GetByFilters` produce una página vacía; en `AgregarEntidad`/`QuitarEntidad`, 404.
+- `Estado/Buscar` y `Entidad/Buscar` listan todas las filas (el frontend obtiene de ahí los `Guid` para filtrar).
+- `Grupo/AgregarEntidad`, `QuitarEntidad` y los filtros `estadoId`/`entidadId`/`tipoId` reciben `Guid`. Un id que no existe en
+  `Solicitud/GetByFilters` produce una página vacía; en `AgregarEntidad`/`QuitarEntidad`, 404.
 
 ## Endpoints `/Gestion/*` ↔ casos de uso
 
@@ -64,8 +60,8 @@ validación/negocio: `{ mensaje, errores? }` con 400/404 (middleware global).
 |---|---|---|---|
 | 1 | `POST Solicitud/GetByFilters` | `ConsultarSolicitudesManejador` → `BuscarSolicitudesManejador.EjecutarPaginadoAsync` | `datos: { total, page, pageSize, data }`; ver "Consulta de solicitudes" |
 | 2 | `GET Solicitud/Buscar/Unico/Guid?guid=` | `BuscarSolicitudBasicaManejador` → `BuscarSolicitudUnicaSinDocumentoManejador` | No existe: HTTP 200 con `datos: null, codigo: 404`; `guid` inválido: 400 |
-| 3 | `GET Estado/Buscar` | `ObtenerTodosEstadosManejador` (Firmas) | `[ { id, descipcion } ]` |
-| 4 | `GET Entidad/Buscar` | `ObtenerTodosEntidadesManejador` (Firmas) | `[ { id, descipcion } ]` |
+| 3 | `GET Estado/Buscar` | `ObtenerTodosEstadosManejador` (Firmas) | `[ { id, descripcion } ]` |
+| 4 | `GET Entidad/Buscar` | `ObtenerTodosEntidadesManejador` (Firmas) | `[ { id, descripcion } ]` |
 | 5 | `GET Documento/Descargar?guid=` | `DescargarDocumentosSolicitudManejador` → `ObtenerDocumentosPorSolicitud` + `DescargarDocumento` | Arreglo de base64 sin envoltura; `[]` si no hay documentos |
 | 6 | `GET UsuarioEntidad/ObtenerPermisosByEmail?email=` | `ObtenerPermisosPorEmailManejador` | Desconocido/inactivo: HTTP 200, `datos: null, codigo: 404` |
 | 7 | `POST UsuarioEntidad/GetByFilters` | `BuscarUsuariosEntidadManejador` | Filtros "contiene", sin distinguir mayúsculas; orden por id |
@@ -86,7 +82,7 @@ validación/negocio: `{ mensaje, errores? }` con 400/404 (middleware global).
 | 22 | `POST Grupo/AgregarUsuario` | `AgregarUsuarioAGrupoManejador` | Alta o reactivación |
 | 23 | `DELETE Grupo/QuitarUsuario` (cuerpo JSON) | `QuitarUsuarioDeGrupoManejador` | Baja lógica |
 | 24 | `GET Entidad/BuscarPorGrupo?grupoId=` | `BuscarEntidadesPorGrupoManejador` | `[ { entidadId, descripcion, conexionActiva } ]` (`descripcion` bien escrito) |
-| 25 | `GET Entidad/BuscarNoAsignadasPorGrupo?grupoId=` | `BuscarEntidadesNoAsignadasPorGrupoManejador` | `[ { id, descipcion } ]` (typo del contrato) |
+| 25 | `GET Entidad/BuscarNoAsignadasPorGrupo?grupoId=` | `BuscarEntidadesNoAsignadasPorGrupoManejador` | `[ { id, descripcion } ]` |
 
 Las escrituras responden HTTP 200 `{ datos: null, codigo: 200, mensaje }` (el frontend solo mira el estado HTTP).
 El test `ContratoGestionPruebas` valida que estas 25 rutas existen con su verbo y que la fachada no expone ninguna otra.
@@ -94,7 +90,7 @@ El test `ContratoGestionPruebas` valida que estas 25 rutas existen con su verbo 
 ## Consulta de solicitudes (`Solicitud/GetByFilters`)
 
 1. Valida (`ConsultarSolicitudesValidador`): `page >= 0`, `pageSize` entre 0 y 200, `fechaInicio <= fechaFin`.
-2. Traduce `estadoId`/`entidadId`/`tipoId` (`IdLegacy` → `Guid`).
+2. Filtra por `estadoId`/`entidadId`/`tipoId` (`Guid`).
 3. Si llegan `UsuarioEntidadId`/`UsuarioEntidadEmail` calcula las entidades permitidas (`ObtenerEntidadesPermitidasPorUsuarioManejador`): las entidades
    con asignación activa en los grupos activos y no eliminados a los que el usuario pertenece con asignación activa. Si el usuario es administrador no hay
    restricción; si no existe, está inactivo/eliminado o id y correo no coinciden, el resultado es vacío.
@@ -111,8 +107,7 @@ Solo en `Development` y controlado por la sección `Desarrollo` de `appsettings.
 
 - Al arrancar aplica las migraciones pendientes (proveedores relacionales) y siembra de forma **idempotente** (se puede reiniciar sin duplicar):
   - usuario administrador `admin@equisigner.example` (permiso Administrador; es el que usa el frontend por defecto);
-  - catálogos mínimos por `IdLegacy` si faltan: estados (Guardado, Cancelado, Rechazado, Firmado, Enviado), tipos (Maestra, Normal), una aplicación y tres
-    entidades (Formulario de clientes = 1, Fianzas = 3, Póliza = 19);
+  - una aplicación y tres entidades de ejemplo (`FORMULARIO_CLIENTES`, `FIANZAS`, `POLIZA`);
   - **solo si no existe ninguna solicitud**: 12 solicitudes de ejemplo (códigos `SOL-DEMO-001..012`) con un firmante y un PDF mínimo válido cada una,
     guardado con el almacén de documentos.
 - `appsettings.json` (y por tanto QA/producción) fija `AplicarMigraciones = false` y `Sembrar = false`; fuera de Development no se ejecuta nada.
@@ -120,7 +115,7 @@ Solo en `Development` y controlado por la sección `Desarrollo` de `appsettings.
 
 ## Verificación realizada
 
-Ver el resultado del E2E contra SQL Server LocalDB en `DECISIONES.md` (D-23) y el informe de la Fase B: la migración se aplicó al arrancar,
+Verificado contra SQL Server LocalDB (ver `DECISIONES.md`, D-23): la migración se aplicó al arrancar,
 el flujo permisos → crear usuario → crear grupo → asignar entidad y usuario → consultar solicitudes (administrador y visualizador) → descargar documento
 → baja/reactivación → eliminar funcionó, y un segundo arranque no duplicó la siembra.
 
@@ -132,11 +127,11 @@ el flujo permisos → crear usuario → crear grupo → asignar entidad y usuari
 | S-02 | Eliminar usuario/grupo es borrado lógico (`EsEliminado`); sus asignaciones se conservan pero dejan de listarse y de conceder acceso. |
 | S-03 | `AgregarEntidad`/`AgregarUsuario` sobre una asignación ya activa devuelve 400 ("ya está asignada"); sobre una desactivada la reactiva. |
 | S-04 | `QuitarEntidad`/`QuitarUsuario` es idempotente si ya estaba desactivada y devuelve 404 si nunca estuvo asignada. |
-| S-05 | `BuscarNoAsignados*` solo ofrece usuarios activos (y entidades con `IdLegacy`) sin ninguna fila de asignación; las desactivadas se reactivan desde el listado "por grupo". |
+| S-05 | `BuscarNoAsignados*` solo ofrece usuarios activos (y entidades) sin ninguna fila de asignación; las desactivadas se reactivan desde el listado "por grupo". |
 | S-06 | Un usuario inactivo (`EstaActivo = false`) no tiene permisos: `ObtenerPermisosByEmail` responde "sin permisos" y no ve solicitudes. |
 | S-07 | Para ver una solicitud, el usuario no administrador necesita que, en un mismo grupo activo, tanto su pertenencia como la entidad tengan `conexionActiva`. |
 | S-08 | Los nombres de grupo no son únicos (el contrato no lo pide). No se impide eliminar al último administrador. |
 | S-09 | `GetByFilters` de usuarios y grupos se ordena por `id` (el frontend no envía orden). `pageSize` máximo 200. |
 | S-10 | `Solicitud/Buscar/Unico/Guid` interpreta el guid primero como `IdDependiente` (flujo de notificaciones) y si no, como id de solicitud; `parametros` se devuelve `{}` porque el modelo no almacena parámetros de evento. |
-| S-11 | Ids de permisos tomados de `ConstantesLegacy` (1 Visualizador, 2 Administrador); el ejemplo del contrato (1 Administrador) es ilustrativo, el frontend compara por descripción. |
+| S-11 | Ids de permisos definidos en `ConstantesNegocio.PermisosDeVisualizacion` (1 Visualizador, 2 Administrador); el ejemplo del contrato (1 Administrador) es ilustrativo, el frontend compara por descripción. |
 | S-12 | Las operaciones de escritura responden HTTP 200 (no 201) con `datos: null`. |

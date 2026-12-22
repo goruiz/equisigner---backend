@@ -24,7 +24,7 @@ public sealed record ContextoFirmaPublica(SolicitudEntidad Raiz, SolicitudEntida
 /// </summary>
 public class ResolverFirmaPublicaManejador
 {
-    private static readonly long[] EstadosPendientes = [ConstantesLegacy.Estados.Guardado, ConstantesLegacy.Estados.Enviado];
+    private static readonly string[] EstadosPendientes = [CodigosCatalogo.Estados.Guardado, CodigosCatalogo.Estados.Enviado];
 
     public async Task<ContextoFirmaPublica> EjecutarAsync(BddEquisignerContext db, Guid guid, CancellationToken cancellationToken = default)
     {
@@ -34,7 +34,7 @@ public class ResolverFirmaPublicaManejador
             ?? throw new NotFoundAppException("No se encontró la solicitud de firma indicada.");
 
         // Las solicitudes maestras (firma masiva) no se firman desde este enlace.
-        if (raiz.Tipo?.IdLegacy == ConstantesLegacy.Tipo.Maestra)
+        if (raiz.Tipo?.Codigo == CodigosCatalogo.Tipos.Maestra)
             throw new NotFoundAppException("No se encontró la solicitud de firma indicada.");
 
         var hijas = await db.Solicitudes.AsNoTracking().Include(s => s.Estado)
@@ -42,22 +42,22 @@ public class ResolverFirmaPublicaManejador
             .ToListAsync(cancellationToken);
         var candidatas = hijas.Prepend(raiz).ToList();
 
-        SolicitudEntidad? Con(long estadoLegacy) => candidatas
-            .Where(s => s.Estado?.IdLegacy == estadoLegacy)
+        SolicitudEntidad? Con(string codigoEstado) => candidatas
+            .Where(s => s.Estado?.Codigo == codigoEstado)
             .OrderByDescending(s => s.FechaIngreso)
             .FirstOrDefault();
 
         var cliente = await db.Clientes.AsNoTracking()
             .FirstOrDefaultAsync(c => c.Identificacion == raiz.Identificacion && !c.EsEliminado, cancellationToken);
 
-        if (Con(ConstantesLegacy.Estados.Firmado) is { } firmada)
+        if (Con(CodigosCatalogo.Estados.Firmado) is { } firmada)
             return new(raiz, firmada, EstadoFirmaPublica.Firmada, cliente);
-        if (Con(ConstantesLegacy.Estados.Rechazado) is { } rechazada)
+        if (Con(CodigosCatalogo.Estados.Rechazado) is { } rechazada)
             return new(raiz, rechazada, EstadoFirmaPublica.Rechazada, cliente);
-        if (Con(ConstantesLegacy.Estados.Cancelado) is { } anulada)
+        if (Con(CodigosCatalogo.Estados.Cancelado) is { } anulada)
             return new(raiz, anulada, EstadoFirmaPublica.Anulada, cliente);
 
-        if (raiz.Estado?.IdLegacy is not { } legacy || !EstadosPendientes.Contains(legacy) || raiz.SolicitudValida == 1)
+        if (raiz.Estado?.Codigo is not { } codigoEstado || !EstadosPendientes.Contains(codigoEstado) || raiz.SolicitudValida == 1)
             return new(raiz, raiz, EstadoFirmaPublica.NoDisponible, cliente);
 
         if (FechaEcuador.Ahora > raiz.FechaVigencia)

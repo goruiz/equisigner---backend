@@ -16,6 +16,7 @@ public class ObtenerTodosTiposManejador(IFabricaContextoBaseDatos fabricaContext
             .Select(t => new ObtenerTodosTiposRespuestaDto
             {
                 Id = t.Id,
+                Codigo = t.Codigo,
                 Descripcion = t.Descripcion,
                 Activo = t.Activo
             })

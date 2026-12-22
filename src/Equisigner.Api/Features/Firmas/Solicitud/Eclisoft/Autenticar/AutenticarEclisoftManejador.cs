@@ -5,7 +5,7 @@ using Equisigner.Core.Excepciones;
 namespace Equisigner.Features.Firmas.Solicitud.Eclisoft.Autenticar;
 
 /// <summary>
-/// Equivalente al legacy <c>Firma.Autenticar</c> (Modelos/Firma.cs), expuesto como paso individual
+/// Paso individual
 /// para que el front pueda ejecutar la autenticacion ECLISOFT por separado.
 /// </summary>
 public class AutenticarEclisoftManejador(

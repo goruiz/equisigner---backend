@@ -20,9 +20,8 @@ public class EnviarNotificacionSolicitudSolicitudDto
     public string IdentificadorPlantilla { get; set; } = "PLANTILLACORREOELECTRONICOSOLICITUD";
 
     /// <summary>
-    /// Equivalente a <c>lstArchivos</c> del legacy <c>Notificaciones.EnviarCorreoElectronico</c>:
-    /// documentos firmados a adjuntar en el correo (solo aplica para la plantilla de "firmado
-    /// exitosamente", tipo 2 del legacy).
+    /// Documentos firmados a adjuntar en el correo (solo aplica para la plantilla de "firmado
+    /// exitosamente").
     /// </summary>
     public List<byte[]>? Archivos { get; set; }
 }

@@ -49,7 +49,7 @@ public sealed class LoteFirmaMasivaDetalleEntidad : IAuditable
     public EstadoEnvioDetalle Estado { get; set; }
 
     /// <summary>
-    /// Solicitud original creada en EquiSigner. Sin FK: Equisigner.Solicitud la administra otro módulo (y su ETL).
+    /// Solicitud original creada en EquiSigner. Sin FK: Equisigner.Solicitud la administra otro módulo.
     /// </summary>
     public Guid? SolicitudId { get; set; }
 

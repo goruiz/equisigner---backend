@@ -8,8 +8,8 @@ using Equisigner.Core.Utilitarios;
 namespace Equisigner.Features.Firmas.UsuarioPortal.UsuarioMenu.AsignarMenuUsuarioPortal;
 
 /// <summary>
-/// Equivalente al legacy <c>Usuario.AgregarMenu</c> (Modelos/Usuario.cs): asigna una opcion de
-/// menu a un usuario del portal. A diferencia del legacy, valida existencia de usuario/menu y
+/// Asigna una opcion de
+/// menu a un usuario del portal. Valida existencia de usuario/menu y
 /// evita duplicados activos.
 /// </summary>
 public class AsignarMenuUsuarioPortalManejador(

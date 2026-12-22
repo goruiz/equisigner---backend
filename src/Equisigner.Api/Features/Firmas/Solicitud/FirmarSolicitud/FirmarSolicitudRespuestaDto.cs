@@ -1,22 +1,7 @@
 namespace Equisigner.Features.Firmas.Solicitud.FirmarSolicitud;
 
-/// <summary>
-/// Sobre de respuesta compatible con el patron legacy <c>IRespuesta&lt;Entidades.Solicitud&gt;</c>
-/// (equivalente a <c>SolicitudController.Firmar</c> / <c>Modelos/Solicitud.cs::Firmar</c>), usado
-/// para que el front Angular legado (<c>firma-modelo.service.ts::firmarSolicitud</c>) siga
-/// funcionando sin cambios.
-/// </summary>
+/// <summary>Solicitud firmada (la fila nueva en estado Firmado, o la ya existente si se repite la firma).</summary>
 public class FirmarSolicitudRespuestaDto
-{
-    public int Codigo { get; set; }
-    public string? Mensaje { get; set; }
-    public FirmarSolicitudDatosDto? Datos { get; set; }
-}
-
-/// <summary>
-/// Representa la nueva <c>Entidades.Solicitud</c> persistida por el legacy tras la firma exitosa.
-/// </summary>
-public class FirmarSolicitudDatosDto
 {
     public required Guid Id { get; set; }
     public required Guid EstadoId { get; set; }

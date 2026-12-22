@@ -1,35 +1,19 @@
 # Módulo Tipo (Equisigner)
 
-## Origen legacy
-Tabla `dbo.Tipo` (`Id bigint identity`, `Descipcion varchar(200)`, `Estado bit`, `Fecha datetimeoffset`).
-Es un catálogo puro referenciado por `dbo.Solicitud.TipoId` (no está relacionado con `Usuario`/`Menu`).
-Datos reales en producción: 2 filas (`Maestra`, `Normal`).
+Catálogo de tipos de solicitud, referenciado por `Solicitud.TipoId`. Datos base: `MAESTRA` y `NORMAL` (`CodigosCatalogo.Tipos`).
 
-## Destino
+## Modelo de datos
 - Esquema: `Equisigner`.
-- Tabla: `Tipo` (`Id` Guid, `Descripcion`, `Activo`, auditoría, soft-delete).
-- Correlación: `TipoCorrelacionId` (`Id` Guid ↔ `IdLegacy` long).
-
-## ETL
-Fase topológica 1 (catálogo sin FKs salientes). El `Id` destino se calcula de forma determinista:
-`HASHBYTES('MD5', CONCAT('Tipo_', CAST(Id AS VARCHAR(20))))`.
-
-Definido en `TipoEtlDefiniciones.cs`, registrado en `EtlCatalogoTablas.cs`.
+- Tabla: `Tipo` (`Id` Guid, `Codigo` único máx. 50, `Descripcion`, `Activo`, auditoría, borrado lógico).
 
 ## Endpoints
-- `GET /api/equisigner/tipo/` → `ObtenerTodosTiposPuntoEntrada` (lista completa, solo lectura).
+- `GET /api/equisigner/tipo` → `ObtenerTodosTiposPuntoEntrada` (lista completa, solo lectura; devuelve `id`, `codigo`, `descripcion`, `activo`).
 
 ## Integración con Solicitud
-Ya implementada:
-- `SolicitudEntidad.TipoId` (FK opcional a `Tipo.TipoEntidad`).
-- El ETL de `Solicitud` (`SolicitudEtlDefiniciones.cs`) resuelve `TipoId` legacy al Guid destino
-  con el mismo `HASHBYTES('MD5', CONCAT('Tipo_', ...))` usado en el ETL de `Tipo`.
-- `CrearSolicitudManejador` asigna `TipoId` recibido en el DTO al crear una solicitud individual.
-- `CrearSolicitudMaestraManejador` resuelve `TipoId = Maestra` vía `TipoCorrelacionIdEntidad`
-  (`IdLegacy == ConstantesLegacy.Tipo.Maestra`) para las solicitudes maestras.
-- `BuscarSolicitudesManejador` permite filtrar por `TipoId`.
-- `ObtenerSolicitudPorGuidManejador` y `BuscarSolicitudesRespuestaDto` exponen `TipoId` en las
-  respuestas de consulta.
+- `SolicitudEntidad.TipoId` (FK opcional a `TipoEntidad`).
+- `CrearSolicitudManejador` asigna el tipo `NORMAL` y `CrearSolicitudMaestraManejador` el tipo `MAESTRA`, resueltos con `db.ObtenerTipoIdAsync(CodigosCatalogo.Tipos.X)`.
+- `BuscarSolicitudesManejador` permite filtrar por `TipoId` (Guid).
+- `ObtenerSolicitudPorGuidManejador` y `BuscarSolicitudesRespuestaDto` exponen `TipoId` en las respuestas de consulta.
 
-## Pendiente
-- Ninguno.
+## Datos y migraciones
+Los dos tipos base (`MAESTRA`, `NORMAL`, ids fijos) los siembra el modelo con `HasData`, por lo que los inserta la migración `Inicial`.

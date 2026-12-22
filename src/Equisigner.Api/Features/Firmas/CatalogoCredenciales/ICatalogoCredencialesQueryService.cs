@@ -2,7 +2,7 @@ namespace Equisigner.Features.Firmas.CatalogoCredenciales;
 
 /// <summary>
 /// Servicio interno de infraestructura para consultar credenciales de integraciones externas
-/// (Equisigner Fase 2). No se expone como endpoint HTTP, igual que en el sistema legacy; se
+/// (Equisigner Fase 2). No se expone como endpoint HTTP; se
 /// inyecta directamente en los Manejadores que requieran resolver una credencial (ej.
 /// sincronización con el microservicio Cliente).
 /// </summary>

@@ -19,7 +19,7 @@ public static class ConstructorUrlFirma
 {
     /// <summary>
     /// Devuelve <c>{base}{id}</c>. La base es <paramref name="urlBaseConfigurada"/> si no está vacía y, en caso
-    /// contrario, <paramref name="urlCredencial"/> (comportamiento heredado: concatenación directa, sin añadir separadores).
+    /// contrario, <paramref name="urlCredencial"/> (concatenación directa, sin añadir separadores).
     /// La base configurada sí se normaliza para terminar en <c>/</c>.
     /// </summary>
     public static string Construir(string? urlCredencial, string? urlBaseConfigurada, Guid id)

@@ -2,15 +2,12 @@ using Equisigner.Core.Excepciones;
 using Equisigner.Core.Utilitarios;
 using Equisigner.Features.Firmas.Solicitud.BuscarSolicitudes;
 using Equisigner.Features.Gestion.Entidades.ObtenerEntidadesPermitidasPorUsuario;
-using Equisigner.Infrastructure.Persistence;
 using FluentValidation;
-using Microsoft.EntityFrameworkCore;
 
 namespace Equisigner.Features.Gestion.Solicitudes.ConsultarSolicitudes;
 
 /// <summary>
-/// Filtros de la consulta paginada de solicitudes del portal. Los identificadores de estado, entidad y tipo son los numéricos públicos
-/// (<c>IdLegacy</c>); las fechas llegan en UTC y se interpretan como días de Ecuador.
+/// Filtros de la consulta paginada de solicitudes del portal. Los identificadores de estado, entidad y tipo son Guid; las fechas llegan en UTC y se interpretan como días de Ecuador.
 /// </summary>
 public class ConsultarSolicitudesSolicitudDto
 {
@@ -18,9 +15,9 @@ public class ConsultarSolicitudesSolicitudDto
     public int TamanoPagina { get; set; } = PaginacionExtensiones.TamanoPaginaPorDefecto;
     public string Identificacion { get; set; }
     public string SolicitudId { get; set; }
-    public long? EstadoId { get; set; }
-    public long? EntidadId { get; set; }
-    public long? TipoId { get; set; }
+    public Guid? EstadoId { get; set; }
+    public Guid? EntidadId { get; set; }
+    public Guid? TipoId { get; set; }
     public DateTime? FechaInicio { get; set; }
     public DateTime? FechaFin { get; set; }
 
@@ -45,11 +42,10 @@ public class ConsultarSolicitudesValidador : AbstractValidator<ConsultarSolicitu
 }
 
 /// <summary>
-/// Caso de uso de la consulta de solicitudes del portal: traduce los identificadores públicos a los internos, restringe las
+/// Caso de uso de la consulta de solicitudes del portal: restringe las
 /// entidades de un usuario no administrador según sus grupos y delega la búsqueda paginada en <see cref="BuscarSolicitudesManejador"/>.
 /// </summary>
 public class ConsultarSolicitudesManejador(
-    IFabricaContextoBaseDatos fabricaContexto,
     BuscarSolicitudesManejador buscarSolicitudes,
     ObtenerEntidadesPermitidasPorUsuarioManejador entidadesPermitidas,
     IValidator<ConsultarSolicitudesSolicitudDto> validador)
@@ -66,36 +62,14 @@ public class ConsultarSolicitudesManejador(
 
         var filtros = new BuscarSolicitudesSolicitudDto
         {
+            EstadoId = solicitud.EstadoId,
+            EntidadId = solicitud.EntidadId,
+            TipoId = solicitud.TipoId,
             Identificacion = solicitud.Identificacion?.Trim(),
             SolicitudIdTexto = solicitud.SolicitudId?.Trim(),
             FechaIngresoDesde = ConvertirInicio(solicitud.FechaInicio),
             FechaIngresoHasta = ConvertirFin(solicitud.FechaFin)
         };
-
-        await using (var db = await fabricaContexto.CrearDbContextEquisignerAsync())
-        {
-            // Un identificador público que no existe no puede coincidir con ninguna solicitud.
-            if (solicitud.EstadoId.HasValue)
-            {
-                var id = await db.Estados.AsNoTracking().Where(e => e.IdLegacy == solicitud.EstadoId).Select(e => (Guid?)e.Id).FirstOrDefaultAsync(cancellationToken);
-                if (id is null) return vacio;
-                filtros.EstadoId = id;
-            }
-
-            if (solicitud.EntidadId.HasValue)
-            {
-                var id = await db.EntidadesFirma.AsNoTracking().Where(e => e.IdLegacy == solicitud.EntidadId).Select(e => (Guid?)e.Id).FirstOrDefaultAsync(cancellationToken);
-                if (id is null) return vacio;
-                filtros.EntidadId = id;
-            }
-
-            if (solicitud.TipoId.HasValue)
-            {
-                var id = await db.Tipos.AsNoTracking().Where(t => t.IdLegacy == solicitud.TipoId).Select(t => (Guid?)t.Id).FirstOrDefaultAsync(cancellationToken);
-                if (id is null) return vacio;
-                filtros.TipoId = id;
-            }
-        }
 
         filtros.EntidadIdsPermitidas = await entidadesPermitidas.EjecutarAsync(
             new EntidadesPermitidasSolicitudDto { UsuarioId = solicitud.UsuarioEntidadId, Email = solicitud.UsuarioEntidadEmail },

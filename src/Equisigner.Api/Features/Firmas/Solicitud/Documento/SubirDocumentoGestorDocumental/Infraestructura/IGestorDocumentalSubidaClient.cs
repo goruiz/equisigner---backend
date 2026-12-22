@@ -2,9 +2,7 @@ namespace Equisigner.Features.Firmas.Solicitud.Documento.SubirDocumentoGestorDoc
 
 /// <summary>
 /// Cliente de infraestructura para la subida de un Documento al Gestor Documental externo,
-/// equivalente a <c>Modelos/GestorDocumental.cs::SubirDocumento</c> (rama REST,
-/// <c>SolicitudREST.PostHeaders</c>) del legacy Equisigner. Se aisla la integracion externa del
-/// Manejador de negocio, segun la skill refactorizar-legacy.
+/// por REST. Se aisla la integracion externa del Manejador de negocio.
 /// </summary>
 public interface IGestorDocumentalSubidaClient
 {

@@ -2,46 +2,34 @@ using Equisigner.Features.Firmas.CatalogoCredenciales;
 using Equisigner.Features.Firmas.Cliente.EditarCliente;
 using Equisigner.Features.Firmas.Cliente.Infraestructura;
 using Equisigner.Infrastructure.Persistence;
-using Equisigner.Core.Excepciones;
+using Microsoft.EntityFrameworkCore;
 
 namespace Equisigner.Features.Firmas.Cliente.SincronizarClienteDesdeMicroservicio;
 
 /// <summary>
-/// Consulta el microservicio externo de clientes y sincroniza (upsert) el resultado en la BD
-/// local. Equivalente a ConsultaMicroservicio del legacy Equisigner.
+/// Consulta el microservicio externo de clientes y sincroniza (upsert) el resultado en la BD local.
+/// Los datos se toman, en este orden, del microservicio, de la base local y de la trama recibida.
+/// El microservicio es una fuente de enriquecimiento, no un requisito: si su credencial no esta
+/// configurada o no responde, se continua con los datos locales o recibidos y se deja un aviso en el log.
 /// </summary>
 public class SincronizarClienteDesdeMicroservicioManejador(
     IFabricaContextoBaseDatos fabricaContexto,
     ICatalogoCredencialesQueryService catalogoCredencialesQueryService,
     IClienteMicroservicioClient clienteMicroservicioClient,
-    EditarClienteManejador editarClienteManejador)
+    EditarClienteManejador editarClienteManejador,
+    ILogger<SincronizarClienteDesdeMicroservicioManejador> logger)
 {
     private const string IdentificadorCredencial = "MICROSERVICIOSCONSULTARCLIENTE";
 
     public async Task<SincronizarClienteDesdeMicroservicioRespuestaDto> EjecutarAsync(SincronizarClienteDesdeMicroservicioSolicitudDto solicitud)
     {
-        var credencial = await catalogoCredencialesQueryService.BuscarPorIdentificadorAsync(IdentificadorCredencial)
-            ?? throw new NotFoundAppException($"No se encontro la credencial '{IdentificadorCredencial}'.");
-
-        var respuestaMicroservicio = await clienteMicroservicioClient.ConsultarAsync(
-            credencial.Url ?? string.Empty,
-            credencial.Token ?? string.Empty,
-            solicitud.Identificacion);
+        var datosMicroservicio = (await ConsultarMicroservicioAsync(solicitud.Identificacion))?.data;
 
         await using var dbContext = await fabricaContexto.CrearDbContextEquisignerAsync();
+        var clienteLocal = await dbContext.Clientes.AsNoTracking()
+            .FirstOrDefaultAsync(c => c.Identificacion == solicitud.Identificacion);
 
-        var clienteLocal = dbContext.Clientes.FirstOrDefault(c => c.Identificacion == solicitud.Identificacion);
-
-        // Equivalente a "cliente.Codigo.Equals(500)" en Solicitud.Generar() del legacy: si el
-        // microservicio no responde datos validos y tampoco existe un registro local, la
-        // creacion de la Solicitud debe abortar (el legacy nunca llega a crear la Solicitud
-        // en este escenario).
-        if (respuestaMicroservicio is null && clienteLocal is null && solicitud.Cliente is null)
-            throw new ReglaNegocioException("No se pudo consultar los datos del cliente en el microservicio ni en la base local.");
-
-        var datosMicroservicio = respuestaMicroservicio?.data;
-
-        var editarSolicitud = new EditarClienteSolicitudDto
+        var clienteActualizado = await editarClienteManejador.EjecutarAsync(new EditarClienteSolicitudDto
         {
             Identificacion = solicitud.Identificacion,
             Nombres = datosMicroservicio?.cli_nombre ?? clienteLocal?.Nombres ?? solicitud.Cliente?.Nombres,
@@ -50,9 +38,7 @@ public class SincronizarClienteDesdeMicroservicioManejador(
             Provincia = datosMicroservicio?.cli_dir_cod_prov ?? clienteLocal?.Provincia ?? solicitud.Cliente?.Provincia,
             Ciudad = datosMicroservicio?.cli_dir_cod_ciudad ?? clienteLocal?.Ciudad ?? solicitud.Cliente?.Ciudad,
             Direccion = datosMicroservicio?.cli_dir_detalle ?? clienteLocal?.Direccion ?? solicitud.Cliente?.Direccion
-        };
-
-        var clienteActualizado = await editarClienteManejador.EjecutarAsync(editarSolicitud);
+        });
 
         return new SincronizarClienteDesdeMicroservicioRespuestaDto
         {
@@ -65,5 +51,26 @@ public class SincronizarClienteDesdeMicroservicioManejador(
             Ciudad = clienteActualizado.Ciudad,
             Direccion = clienteActualizado.Direccion
         };
+    }
+
+    /// <summary>Devuelve la respuesta del microservicio, o <c>null</c> si no esta configurado, no responde o no tiene datos.</summary>
+    private async Task<ClienteMicroservicioRespuestaDto?> ConsultarMicroservicioAsync(string identificacion)
+    {
+        var credencial = await catalogoCredencialesQueryService.BuscarPorIdentificadorAsync(IdentificadorCredencial);
+        if (credencial is null || string.IsNullOrWhiteSpace(credencial.Url))
+        {
+            logger.LogWarning("La credencial '{Identificador}' no esta configurada: se omite la consulta del cliente al microservicio.", IdentificadorCredencial);
+            return null;
+        }
+
+        try
+        {
+            return await clienteMicroservicioClient.ConsultarAsync(credencial.Url, credencial.Token ?? string.Empty, identificacion);
+        }
+        catch (Exception excepcion) when (excepcion is HttpRequestException or TaskCanceledException or InvalidOperationException)
+        {
+            logger.LogWarning(excepcion, "No se pudo consultar el cliente {Identificacion} en el microservicio; se usan los datos locales o recibidos.", identificacion);
+            return null;
+        }
     }
 }

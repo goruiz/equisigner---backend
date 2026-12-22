@@ -1,8 +1,7 @@
 namespace Equisigner.Features.Firmas.Solicitud.Documento.SubirDocumentoGestorDocumental.Infraestructura;
 
 /// <summary>
-/// Equivalente a <c>Entidades.GestorDocumental.Finiquito</c> del legacy (respuesta de
-/// <c>IConexionExterna.ConsultarDatosFiniquito</c>). Solo expone los campos usados por el
+/// Datos de finiquito devueltos por el CRM. Solo expone los campos usados por el
 /// reemplazo de placeholders en la trama de subida al Gestor Documental.
 /// </summary>
 public class FiniquitoDto

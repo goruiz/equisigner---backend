@@ -45,17 +45,8 @@ public sealed class ConfirmarEnvioFirmaMasivaManejador(
             return existente;
 
         var rutaEntrada = await configuracionFirmaMasiva.ObtenerRutaEntradaAsync(solicitud.EntidadId);
-        var entidad = await db.EntidadesFirma
-            .AsNoTracking()
-            .Where(e => e.Id == solicitud.EntidadId && !e.EsEliminado)
-            .Select(e => new { e.IdLegacy })
-            .FirstOrDefaultAsync()
-            ?? throw new NotFoundAppException("EntidadFirma", solicitud.EntidadId);
-        if (entidad.IdLegacy is null)
-        {
-            throw new ValidacionAppException(
-                "El tipo de documento no tiene identificador legacy; no se puede enviar");
-        }
+        if (!await db.EntidadesFirma.AsNoTracking().AnyAsync(e => e.Id == solicitud.EntidadId && !e.EsEliminado))
+            throw new NotFoundAppException("EntidadFirma", solicitud.EntidadId);
 
         var validacion = await validarCarga.EjecutarAsync(solicitud.EntidadId, solicitud.Archivo);
         var listos = validacion.Filas

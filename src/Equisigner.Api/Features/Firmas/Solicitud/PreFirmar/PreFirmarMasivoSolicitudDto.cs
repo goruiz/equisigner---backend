@@ -1,9 +1,7 @@
 namespace Equisigner.Features.Firmas.Solicitud.PreFirmar;
 
 /// <summary>
-/// Datos de entrada para pre-firma masiva (multiples firmantes de un SolicitudDetalle),
-/// equivalente a <c>ViewModels.FirmarDocumentoMasivo</c> del legacy. Shape plano (no anidado)
-/// para conservar el contrato exacto que envia el front Angular.
+/// Datos de entrada para pre-firma masiva (multiples firmantes de un SolicitudDetalle); es tambien el mensaje que se encola en Azure Service Bus.
 /// </summary>
 public class PreFirmarMasivoSolicitudDto
 {
@@ -12,8 +10,7 @@ public class PreFirmarMasivoSolicitudDto
     public Guid GuidMaestro { get; set; }
 
     /// <summary>
-    /// Id Guid nativo de la Entidad de firma (tabla <c>Equisigner.Entidad</c>), no el IdLegacy
-    /// numerico. El front Angular reenvia aqui el mismo Guid recibido en
+    /// Id de la Entidad de firma (tabla <c>Equisigner.Entidad</c>), el mismo recibido en
     /// <c>ObtenerSolicitudPorGuid::Solicitud.Entidad.Id</c>.
     /// </summary>
     public Guid Entidad { get; set; }

@@ -3,13 +3,13 @@ using Equisigner.Features.Firmas.Solicitud.Documento;
 namespace Equisigner.Infrastructure.AlmacenDocumentos;
 
 /// <summary>
-/// Utilidades para guardar y leer el contenido de <see cref="DocumentoEntidad"/> con lectura dual
-/// (archivo en carpeta compartida o columna Base64 legacy).
+/// Utilidades para guardar y leer el contenido de <see cref="DocumentoEntidad"/>
+/// (archivo en el almacén de documentos).
 /// </summary>
 public static class DocumentoAlmacenExtensiones
 {
     /// <summary>
-    /// Guarda el contenido en el almacen y completa RutaArchivo, Tamano y HashSha256 (Base64 queda en null).
+    /// Guarda el contenido en el almacen y completa RutaArchivo, Tamano y HashSha256.
     /// Devuelve la ruta relativa para compensar (eliminar) si la transaccion falla.
     /// </summary>
     public static async Task<string> GuardarContenidoAsync(this DocumentoEntidad documento, IAlmacenDocumentos almacen, Guid solicitudId, byte[] contenido, CancellationToken cancellationToken = default)
@@ -18,16 +18,13 @@ public static class DocumentoAlmacenExtensiones
         documento.RutaArchivo = resultado.RutaRelativa;
         documento.Tamano = resultado.Tamano;
         documento.HashSha256 = resultado.HashSha256;
-        documento.Base64 = null;
         return resultado.RutaRelativa;
     }
 
-    /// <summary>Lee el contenido desde el almacen (si tiene ruta) o desde la columna Base64.</summary>
+    /// <summary>Lee el contenido desde el almacen (null si el documento no tiene ruta).</summary>
     public static async Task<byte[]?> LeerContenidoAsync(this DocumentoEntidad documento, IAlmacenDocumentos almacen, CancellationToken cancellationToken = default)
     {
-        if (!string.IsNullOrWhiteSpace(documento.RutaArchivo))
-            return await almacen.LeerAsync(documento.RutaArchivo, cancellationToken);
-        return documento.Base64;
+        return string.IsNullOrWhiteSpace(documento.RutaArchivo) ? null : await almacen.LeerAsync(documento.RutaArchivo, cancellationToken);
     }
 
     /// <summary>Elimina archivos ya escritos (compensacion ante fallo de transaccion), sin propagar errores.</summary>

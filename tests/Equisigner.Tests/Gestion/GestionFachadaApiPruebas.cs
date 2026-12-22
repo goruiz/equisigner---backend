@@ -1,3 +1,4 @@
+using Equisigner.Core.Utilitarios;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -7,6 +8,7 @@ using Equisigner.Features.Firmas.Estado;
 using Equisigner.Features.Firmas.Solicitud;
 using Equisigner.Features.Firmas.Solicitud.Documento;
 using Equisigner.Features.Firmas.Tipo;
+using Equisigner.Infrastructure.AlmacenDocumentos;
 using Equisigner.Infrastructure.Persistence.Desarrollo;
 using Equisigner.Tests.Infra;
 using Microsoft.EntityFrameworkCore;
@@ -15,12 +17,16 @@ namespace Equisigner.Tests.Gestion;
 
 /// <summary>
 /// Integración de la fachada <c>/Gestion/*</c> sobre el servidor completo (EF Core InMemory): verbo, ruta, envoltura y forma JSON
-/// exactos del contrato del frontend (camelCase, typo "descipcion", Grupo/GetById anidado, Documento/Descargar sin envoltura).
+/// exactos del contrato del frontend (camelCase, Grupo/GetById anidado, Documento/Descargar sin envoltura).
 /// </summary>
 public sealed class GestionFachadaApiPruebas : IDisposable
 {
     private readonly EquisignerApiFactory fabrica = new();
     private readonly HttpClient cliente;
+    private readonly Guid entidadUno = Guid.NewGuid(), entidadDos = Guid.NewGuid();
+    private readonly Guid estadoFirmado = IdEstado(CodigosCatalogo.Estados.Firmado), estadoEnviado = IdEstado(CodigosCatalogo.Estados.Enviado), tipoNormal = CodigosCatalogo.Tipos.Todos.Single(t => t.Codigo == CodigosCatalogo.Tipos.Normal).Id;
+
+    private static Guid IdEstado(string codigo) => CodigosCatalogo.Estados.Todos.Single(e => e.Codigo == codigo).Id;
 
     public GestionFachadaApiPruebas() => cliente = fabrica.CreateClient();
 
@@ -73,11 +79,8 @@ public sealed class GestionFachadaApiPruebas : IDisposable
     {
         await SembrarBaseAsync();
         var aplicacion = new AplicacionEntidad { Id = Guid.NewGuid(), Descripcion = "App" };
-        var uno = new EntidadFirmaEntidad { Id = Guid.NewGuid(), AplicacionId = aplicacion.Id, IdLegacy = 1, Descripcion = "Entidad Uno" };
-        var dos = new EntidadFirmaEntidad { Id = Guid.NewGuid(), AplicacionId = aplicacion.Id, IdLegacy = 2, Descripcion = "Entidad Dos" };
-        var firmado = new EstadoEntidad { Id = Guid.NewGuid(), IdLegacy = 6, Descripcion = "Firmado" };
-        var enviado = new EstadoEntidad { Id = Guid.NewGuid(), IdLegacy = 8, Descripcion = "Enviado" };
-        var tipo = new TipoEntidad { Id = Guid.NewGuid(), IdLegacy = 2, Descripcion = "Normal" };
+        var uno = new EntidadFirmaEntidad { Id = entidadUno, AplicacionId = aplicacion.Id, Codigo = "ENT_UNO", Descripcion = "Entidad Uno" };
+        var dos = new EntidadFirmaEntidad { Id = entidadDos, AplicacionId = aplicacion.Id, Codigo = "ENT_DOS", Descripcion = "Entidad Dos" };
 
         var solicitudes = new List<SolicitudEntidad>();
         for (var i = 1; i <= 5; i++)
@@ -85,8 +88,8 @@ public sealed class GestionFachadaApiPruebas : IDisposable
             solicitudes.Add(new SolicitudEntidad
             {
                 Id = Guid.NewGuid(), IdDependiente = Guid.NewGuid(),
-                EntidadId = i <= 3 ? uno.Id : dos.Id, EstadoId = i % 2 == 0 ? firmado.Id : enviado.Id,
-                TipoId = i == 1 ? tipo.Id : null, Usuario = "u", Codigo = $"C{i}", Identificacion = $"09{i}0000000",
+                EntidadId = i <= 3 ? uno.Id : dos.Id, EstadoId = i % 2 == 0 ? estadoFirmado : estadoEnviado,
+                TipoId = i == 1 ? tipoNormal : null, Usuario = "u", Codigo = $"C{i}", Identificacion = $"09{i}0000000",
                 Celular = "0999999999", Email = $"c{i}@ejemplo.test", FechaIngreso = new DateTime(2026, 3, i, 10, 0, 0),
                 FechaVigencia = new DateTime(2027, 3, i), SignUuid = "uuid", DocId = "doc", IngresoGestorDocumental = 1, SolicitudValida = 1
             });
@@ -95,23 +98,25 @@ public sealed class GestionFachadaApiPruebas : IDisposable
         await using var db = await fabrica.Fabrica.CrearDbContextEquisignerAsync();
         db.Aplicaciones.Add(aplicacion);
         db.EntidadesFirma.AddRange(uno, dos);
-        db.Estados.AddRange(firmado, enviado);
-        db.Tipos.Add(tipo);
         db.Solicitudes.AddRange(solicitudes);
         db.SolicitudesDetalle.Add(new SolicitudDetalleEntidad
         {
-            Id = Guid.NewGuid(), SolicitudId = solicitudes[0].Id, EstadoId = enviado.Id, IdDependiente = Guid.NewGuid(), Email = "firmante@ejemplo.test", Orden = 1
+            Id = Guid.NewGuid(), SolicitudId = solicitudes[0].Id, EstadoId = estadoEnviado, IdDependiente = Guid.NewGuid(), Email = "firmante@ejemplo.test", Orden = 1
         });
-        db.Documentos.Add(new DocumentoEntidad
+        var doc1 = new DocumentoEntidad
         {
             Id = Guid.NewGuid(), SolicitudId = solicitudes[0].Id, Nombre = "doc1", Extension = ".pdf", Tipo = "application/pdf",
-            Base64 = SembradoDesarrollo.PdfMinimo("uno"), Activo = true, FechaCreacion = new DateTime(2026, 3, 1)
-        });
-        db.Documentos.Add(new DocumentoEntidad
+            Activo = true, FechaCreacion = new DateTime(2026, 3, 1)
+        };
+        await doc1.GuardarContenidoAsync(fabrica.Almacen, solicitudes[0].Id, SembradoDesarrollo.PdfMinimo("uno"));
+        db.Documentos.Add(doc1);
+        var doc2 = new DocumentoEntidad
         {
             Id = Guid.NewGuid(), SolicitudId = solicitudes[0].Id, Nombre = "doc2", Extension = ".pdf", Tipo = "application/pdf",
-            Base64 = SembradoDesarrollo.PdfMinimo("dos"), Activo = true, FechaCreacion = new DateTime(2026, 3, 2)
-        });
+            Activo = true, FechaCreacion = new DateTime(2026, 3, 2)
+        };
+        await doc2.GuardarContenidoAsync(fabrica.Almacen, solicitudes[0].Id, SembradoDesarrollo.PdfMinimo("dos"));
+        db.Documentos.Add(doc2);
         await db.SaveChangesAsync();
         return solicitudes.Select(s => s.Id).ToList();
     }
@@ -157,9 +162,9 @@ public sealed class GestionFachadaApiPruebas : IDisposable
         Assert.Equal("C5", s.GetProperty("codigo").GetString());
         Assert.Equal("2026-03-05T10:00:00", s.GetProperty("fechaIngreso").GetString());
         Assert.Equal(JsonValueKind.Number, s.GetProperty("ingresoGestorDocumental").ValueKind);
-        Propiedades(s.GetProperty("estado"), "id", "descipcion");
-        Propiedades(s.GetProperty("entidad"), "id", "descipcion");
-        Assert.Equal("Entidad Dos", s.GetProperty("entidad").GetProperty("descipcion").GetString());
+        Propiedades(s.GetProperty("estado"), "id", "descripcion");
+        Propiedades(s.GetProperty("entidad"), "id", "descripcion");
+        Assert.Equal("Entidad Dos", s.GetProperty("entidad").GetProperty("descripcion").GetString());
         Assert.Equal(JsonValueKind.Null, s.GetProperty("tipo").ValueKind);
         Assert.Equal(JsonValueKind.Array, s.GetProperty("detalles").ValueKind);
 
@@ -167,7 +172,7 @@ public sealed class GestionFachadaApiPruebas : IDisposable
             .GetProperty("datos").GetProperty("data");
         Assert.Equal(1, ultima.GetArrayLength());
         var conTipoYDetalle = ultima[0].GetProperty("solicitud");
-        Propiedades(conTipoYDetalle.GetProperty("tipo"), "id", "descipcion");
+        Propiedades(conTipoYDetalle.GetProperty("tipo"), "id", "descripcion");
         var detalle = Assert.Single(conTipoYDetalle.GetProperty("detalles").EnumerateArray());
         Propiedades(detalle, "id", "orden", "email", "estado");
         Assert.Equal(1, detalle.GetProperty("orden").GetInt32());
@@ -181,11 +186,11 @@ public sealed class GestionFachadaApiPruebas : IDisposable
         async Task<JsonElement> Consultar(string cuerpo) =>
             Envoltura(await OkAsync(HttpMethod.Post, "/Gestion/Solicitud/GetByFilters", cuerpo));
 
-        Assert.Equal(2, (await Consultar("""{"page":1,"pageSize":10,"estadoId":6}""")).GetProperty("total").GetInt32());
-        Assert.Equal(3, (await Consultar("""{"page":1,"pageSize":10,"entidadId":1}""")).GetProperty("total").GetInt32());
-        Assert.Equal(1, (await Consultar("""{"page":1,"pageSize":10,"tipoId":2}""")).GetProperty("total").GetInt32());
+        Assert.Equal(2, (await Consultar($$"""{"page":1,"pageSize":10,"estadoId":"{{estadoFirmado}}"}""")).GetProperty("total").GetInt32());
+        Assert.Equal(3, (await Consultar($$"""{"page":1,"pageSize":10,"entidadId":"{{entidadUno}}"}""")).GetProperty("total").GetInt32());
+        Assert.Equal(1, (await Consultar($$"""{"page":1,"pageSize":10,"tipoId":"{{tipoNormal}}"}""")).GetProperty("total").GetInt32());
         Assert.Equal(1, (await Consultar("""{"page":1,"pageSize":10,"identificacion":"0930000000"}""")).GetProperty("total").GetInt32());
-        Assert.Equal(0, (await Consultar("""{"page":1,"pageSize":10,"estadoId":999}""")).GetProperty("total").GetInt32());
+        Assert.Equal(0, (await Consultar($$"""{"page":1,"pageSize":10,"estadoId":"{{Guid.NewGuid()}}"}""")).GetProperty("total").GetInt32());
 
         var parte = ids[0].ToString()[..8].ToUpperInvariant();
         Assert.Equal(1, (await Consultar($$"""{"page":1,"pageSize":10,"solicitudId":"{{parte}}"}""")).GetProperty("total").GetInt32());
@@ -201,17 +206,17 @@ public sealed class GestionFachadaApiPruebas : IDisposable
         await SembrarSolicitudesAsync();
         var visor = await CrearUsuarioAsync("visor@ejemplo.test");
         var grupo = await CrearGrupoAsync("G1");
-        Envoltura(await OkAsync(HttpMethod.Post, "/Gestion/Grupo/AgregarEntidad", $$"""{"grupoId":{{grupo}},"entidadId":2}"""));
+        Envoltura(await OkAsync(HttpMethod.Post, "/Gestion/Grupo/AgregarEntidad", $$"""{"grupoId":{{grupo}},"entidadId":"{{entidadDos}}"}"""));
         Envoltura(await OkAsync(HttpMethod.Post, "/Gestion/Grupo/AgregarUsuario", $$"""{"grupoId":{{grupo}},"entidadUsuarioId":{{visor}}}"""));
 
         var cuerpo = $$"""{"page":1,"pageSize":10,"UsuarioEntidadId":{{visor}},"UsuarioEntidadEmail":"visor@ejemplo.test"}""";
         var datos = Envoltura(await OkAsync(HttpMethod.Post, "/Gestion/Solicitud/GetByFilters", cuerpo));
         Assert.Equal(2, datos.GetProperty("total").GetInt32());
         Assert.All(datos.GetProperty("data").EnumerateArray(),
-            i => Assert.Equal("Entidad Dos", i.GetProperty("solicitud").GetProperty("entidad").GetProperty("descipcion").GetString()));
+            i => Assert.Equal("Entidad Dos", i.GetProperty("solicitud").GetProperty("entidad").GetProperty("descripcion").GetString()));
 
         // Desactivar la entidad del grupo retira el acceso.
-        Envoltura(await OkAsync(HttpMethod.Delete, "/Gestion/Grupo/QuitarEntidad", $$"""{"grupoId":{{grupo}},"entidadId":2}"""));
+        Envoltura(await OkAsync(HttpMethod.Delete, "/Gestion/Grupo/QuitarEntidad", $$"""{"grupoId":{{grupo}},"entidadId":"{{entidadDos}}"}"""));
         Assert.Equal(0, Envoltura(await OkAsync(HttpMethod.Post, "/Gestion/Solicitud/GetByFilters", cuerpo)).GetProperty("total").GetInt32());
 
         // Un usuario desconocido no ve nada.
@@ -243,7 +248,7 @@ public sealed class GestionFachadaApiPruebas : IDisposable
             Propiedades(datos, "solicitudId", "solicitud");
             Propiedades(datos.GetProperty("solicitud"), "id", "estado", "entidad", "email", "celular", "fechaIngreso", "urlFirma", "parametros");
             Assert.Equal(ids[0].ToString(), datos.GetProperty("solicitud").GetProperty("id").GetString());
-            Propiedades(datos.GetProperty("solicitud").GetProperty("estado"), "id", "descipcion");
+            Propiedades(datos.GetProperty("solicitud").GetProperty("estado"), "id", "descripcion");
             Assert.Equal(JsonValueKind.Object, datos.GetProperty("solicitud").GetProperty("parametros").ValueKind);
         }
 
@@ -255,24 +260,19 @@ public sealed class GestionFachadaApiPruebas : IDisposable
     }
 
     [Fact]
-    public async Task EstadoYEntidadBuscar_DevuelvenCatalogosConElTypoDescipcion()
+    public async Task EstadoYEntidadBuscar_DevuelvenTodosLosCatalogosOrdenadosPorDescripcion()
     {
         await SembrarSolicitudesAsync();
-        await using (var db = await fabrica.Fabrica.CrearDbContextEquisignerAsync())
-        {
-            db.Estados.Add(new EstadoEntidad { Id = Guid.NewGuid(), Descripcion = "Sin id público" });
-            await db.SaveChangesAsync();
-        }
-
         var estados = Envoltura(await OkAsync(HttpMethod.Get, "/Gestion/Estado/Buscar"));
-        Assert.Equal(2, estados.GetArrayLength()); // el estado sin IdLegacy no se expone
-        Propiedades(estados[0], "id", "descipcion");
-        Assert.Equal(["Firmado", "Enviado"], estados.EnumerateArray().Select(e => e.GetProperty("descipcion").GetString()));
+        Assert.Equal(Equisigner.Core.Utilitarios.CodigosCatalogo.Estados.Todos.Count, estados.GetArrayLength());
+        Propiedades(estados[0], "id", "descripcion");
+        var descripciones = estados.EnumerateArray().Select(e => e.GetProperty("descripcion").GetString()!).ToList();
+        Assert.Equal(descripciones.Order(StringComparer.Ordinal), descripciones);
 
         var entidades = Envoltura(await OkAsync(HttpMethod.Get, "/Gestion/Entidad/Buscar"));
-        Propiedades(entidades[0], "id", "descipcion");
-        Assert.Equal(["Entidad Dos", "Entidad Uno"], entidades.EnumerateArray().Select(e => e.GetProperty("descipcion").GetString()));
-        Assert.Equal(2, entidades[0].GetProperty("id").GetInt32());
+        Propiedades(entidades[0], "id", "descripcion");
+        Assert.Equal(["Entidad Dos", "Entidad Uno"], entidades.EnumerateArray().Select(e => e.GetProperty("descripcion").GetString()));
+        Assert.Equal(JsonValueKind.String, entidades[0].GetProperty("id").ValueKind);
     }
 
     [Fact]
@@ -432,23 +432,23 @@ public sealed class GestionFachadaApiPruebas : IDisposable
         // Entidades
         var noAsignadas = Envoltura(await OkAsync(HttpMethod.Get, $"/Gestion/Entidad/BuscarNoAsignadasPorGrupo?grupoId={grupo}"));
         Assert.Equal(2, noAsignadas.GetArrayLength());
-        Propiedades(noAsignadas[0], "id", "descipcion"); // typo del contrato
+        Propiedades(noAsignadas[0], "id", "descripcion");
 
-        Envoltura(await OkAsync(HttpMethod.Post, "/Gestion/Grupo/AgregarEntidad", $$"""{"grupoId":{{grupo}},"entidadId":1}"""));
-        var (dup, _) = await EnviarAsync(HttpMethod.Post, "/Gestion/Grupo/AgregarEntidad", $$"""{"grupoId":{{grupo}},"entidadId":1}""");
+        Envoltura(await OkAsync(HttpMethod.Post, "/Gestion/Grupo/AgregarEntidad", $$"""{"grupoId":{{grupo}},"entidadId":"{{entidadUno}}"}"""));
+        var (dup, _) = await EnviarAsync(HttpMethod.Post, "/Gestion/Grupo/AgregarEntidad", $$"""{"grupoId":{{grupo}},"entidadId":"{{entidadUno}}"}""");
         Assert.Equal(HttpStatusCode.BadRequest, dup); // no se duplica
 
         var porGrupo = Envoltura(await OkAsync(HttpMethod.Get, $"/Gestion/Entidad/BuscarPorGrupo?grupoId={grupo}"));
-        Propiedades(porGrupo[0], "entidadId", "descripcion", "conexionActiva"); // aquí "descripcion" bien escrito
+        Propiedades(porGrupo[0], "entidadId", "descripcion", "conexionActiva");
         Assert.True(porGrupo[0].GetProperty("conexionActiva").GetBoolean());
         Assert.Equal(1, Envoltura(await OkAsync(HttpMethod.Get, $"/Gestion/Entidad/BuscarNoAsignadasPorGrupo?grupoId={grupo}")).GetArrayLength());
 
-        Envoltura(await OkAsync(HttpMethod.Delete, "/Gestion/Grupo/QuitarEntidad", $$"""{"grupoId":{{grupo}},"entidadId":1}"""));
+        Envoltura(await OkAsync(HttpMethod.Delete, "/Gestion/Grupo/QuitarEntidad", $$"""{"grupoId":{{grupo}},"entidadId":"{{entidadUno}}"}"""));
         porGrupo = Envoltura(await OkAsync(HttpMethod.Get, $"/Gestion/Entidad/BuscarPorGrupo?grupoId={grupo}"));
         Assert.False(porGrupo[0].GetProperty("conexionActiva").GetBoolean()); // sigue apareciendo, inactiva
         Assert.Equal(1, Envoltura(await OkAsync(HttpMethod.Get, $"/Gestion/Entidad/BuscarNoAsignadasPorGrupo?grupoId={grupo}")).GetArrayLength());
 
-        Envoltura(await OkAsync(HttpMethod.Post, "/Gestion/Grupo/AgregarEntidad", $$"""{"grupoId":{{grupo}},"entidadId":1}""")); // reactiva
+        Envoltura(await OkAsync(HttpMethod.Post, "/Gestion/Grupo/AgregarEntidad", $$"""{"grupoId":{{grupo}},"entidadId":"{{entidadUno}}"}""")); // reactiva
         Assert.True(Envoltura(await OkAsync(HttpMethod.Get, $"/Gestion/Entidad/BuscarPorGrupo?grupoId={grupo}"))[0].GetProperty("conexionActiva").GetBoolean());
 
         // Usuarios
@@ -467,11 +467,11 @@ public sealed class GestionFachadaApiPruebas : IDisposable
         Assert.False(Envoltura(await OkAsync(HttpMethod.Get, $"/Gestion/UsuarioEntidad/BuscarPorGrupo?grupoId={grupo}"))[0].GetProperty("conexionActiva").GetBoolean());
 
         // Errores: entidad, usuario y grupo inexistentes; quitar algo nunca asignado; ids inválidos.
-        Assert.Equal(HttpStatusCode.NotFound, (await EnviarAsync(HttpMethod.Post, "/Gestion/Grupo/AgregarEntidad", $$"""{"grupoId":{{grupo}},"entidadId":999}""")).Estado);
+        Assert.Equal(HttpStatusCode.NotFound, (await EnviarAsync(HttpMethod.Post, "/Gestion/Grupo/AgregarEntidad", $$"""{"grupoId":{{grupo}},"entidadId":"{{Guid.NewGuid()}}"}""")).Estado);
         Assert.Equal(HttpStatusCode.NotFound, (await EnviarAsync(HttpMethod.Post, "/Gestion/Grupo/AgregarUsuario", $$"""{"grupoId":{{grupo}},"entidadUsuarioId":999}""")).Estado);
-        Assert.Equal(HttpStatusCode.NotFound, (await EnviarAsync(HttpMethod.Post, "/Gestion/Grupo/AgregarEntidad", """{"grupoId":999,"entidadId":1}""")).Estado);
-        Assert.Equal(HttpStatusCode.NotFound, (await EnviarAsync(HttpMethod.Delete, "/Gestion/Grupo/QuitarEntidad", $$"""{"grupoId":{{grupo}},"entidadId":2}""")).Estado);
-        Assert.Equal(HttpStatusCode.BadRequest, (await EnviarAsync(HttpMethod.Post, "/Gestion/Grupo/AgregarEntidad", """{"grupoId":0,"entidadId":0}""")).Estado);
+        Assert.Equal(HttpStatusCode.NotFound, (await EnviarAsync(HttpMethod.Post, "/Gestion/Grupo/AgregarEntidad", $$"""{"grupoId":999,"entidadId":"{{entidadUno}}"}""")).Estado);
+        Assert.Equal(HttpStatusCode.NotFound, (await EnviarAsync(HttpMethod.Delete, "/Gestion/Grupo/QuitarEntidad", $$"""{"grupoId":{{grupo}},"entidadId":"{{entidadDos}}"}""")).Estado);
+        Assert.Equal(HttpStatusCode.BadRequest, (await EnviarAsync(HttpMethod.Post, "/Gestion/Grupo/AgregarEntidad", """{"grupoId":0,"entidadId":"00000000-0000-0000-0000-000000000000"}""")).Estado);
         Assert.Equal(HttpStatusCode.NotFound, (await EnviarAsync(HttpMethod.Get, "/Gestion/Entidad/BuscarPorGrupo?grupoId=999")).Estado);
     }
 

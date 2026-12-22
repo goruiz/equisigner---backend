@@ -192,12 +192,6 @@ public sealed class ObservadorWebhookConfirmacionFirma(
             .Select(s => (DateTime?)s.FechaIngreso)
             .FirstOrDefaultAsync(cancellationToken);
 
-        var entidad = await db.EntidadesFirma
-            .AsNoTracking()
-            .Where(e => e.Id == guardada.EntidadId)
-            .Select(e => e.IdLegacy)
-            .FirstOrDefaultAsync(cancellationToken);
-
         var documentos = await db.Documentos
             .AsNoTracking()
             .Where(d => d.SolicitudId == evento.SolicitudFirmadaId)
@@ -213,7 +207,7 @@ public sealed class ObservadorWebhookConfirmacionFirma(
             new SolicitudPayloadWebhook(
                 guardada.Id,
                 guardada.Codigo,
-                entidad?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                guardada.EntidadId,
                 guardada.Identificacion,
                 guardada.Email,
                 TiposEventoWebhook.EstadoFirmado,

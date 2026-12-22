@@ -1,8 +1,7 @@
 namespace Equisigner.Features.Firmas.Solicitud.FirmarSolicitudDetalle;
 
 /// <summary>
-/// Datos de entrada equivalentes al legacy <c>ViewModels.FirmarDocumentoMasivo</c> consumido por
-/// <c>SolicitudDetalleController.Firmar</c> (<c>Gestion/Solicitud/Detalle/Firmar</c>).
+/// Datos de entrada para firmar el detalle (firmante) de una solicitud masiva.
 /// </summary>
 public class FirmarSolicitudDetalleSolicitudDto
 {
@@ -15,10 +14,9 @@ public class FirmarSolicitudDetalleSolicitudDto
     /// <summary>Id de la solicitud maestra a la que pertenece el detalle.</summary>
     public required Guid GuidMaestro { get; set; }
 
-    /// <summary>Id Guid nativo de la Entidad de firma.</summary>
+    /// <summary>Id de la Entidad de firma.</summary>
     public required Guid Entidad { get; set; }
 
-    public long? SubEntidadId { get; set; }
     public string? Codigo { get; set; }
     public string? Nombre { get; set; }
     public required string Identificacion { get; set; }

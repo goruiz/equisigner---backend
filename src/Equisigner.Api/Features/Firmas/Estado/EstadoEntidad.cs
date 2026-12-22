@@ -6,27 +6,24 @@ using Equisigner.Core.Dominio;
 namespace Equisigner.Features.Firmas.Estado;
 
 /// <summary>
-/// Catalogo de estados de una Solicitud, migrado desde el sistema legacy Equisigner (tabla
-/// original "Estado"). Solo lectura desde la API; se mantiene sincronizado via el motor ETL de
-/// <see cref="EtlMigracionDatos"/>.
+/// Catálogo de estados de una solicitud. Cada estado se identifica de forma estable por su
+/// <see cref="Codigo"/> (ver <c>CodigosCatalogo.Estados</c>). Solo lectura desde la API.
 /// </summary>
 [Table("Estado", Schema = "Equisigner")]
-[Index(nameof(IdLegacy), IsUnique = true)]
+[Index(nameof(Codigo), IsUnique = true)]
 public class EstadoEntidad : ISoftDelete, IAuditable
 {
     [Key]
     public Guid Id { get; set; }
 
+    /// <summary>Código estable e inmutable del estado (p. ej. <c>FIRMADO</c>).</summary>
+    [Required, MaxLength(50)]
+    public required string Codigo { get; set; }
+
     [MaxLength(200)]
     public required string Descripcion { get; set; }
 
     public bool Activo { get; set; } = true;
-
-    /// <summary>
-    /// Identificador legacy (tabla Estado del sistema Equisigner original). Reemplaza a la
-    /// tabla de correlacion EstadoCorrelacionId; nulo para registros creados directamente en destino.
-    /// </summary>
-    public long? IdLegacy { get; set; }
 
     // Auditoria (IAuditable)
     public DateTime FechaCreacion { get; set; }

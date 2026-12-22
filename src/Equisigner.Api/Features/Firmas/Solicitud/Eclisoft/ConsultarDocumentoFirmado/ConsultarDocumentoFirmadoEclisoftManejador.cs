@@ -6,8 +6,7 @@ using Equisigner.Core.Excepciones;
 namespace Equisigner.Features.Firmas.Solicitud.Eclisoft.ConsultarDocumentoFirmado;
 
 /// <summary>
-/// Equivalente al legacy <c>Firma.ConsultarDocumentoFirmado</c> (Modelos/Firma.cs), expuesto como
-/// paso individual para que el front consulte los documentos firmados en ECLISOFT por separado.
+/// Paso individual para que el front consulte los documentos firmados en ECLISOFT por separado.
 /// </summary>
 public class ConsultarDocumentoFirmadoEclisoftManejador(
     IEclisoftClient eclisoftClient,

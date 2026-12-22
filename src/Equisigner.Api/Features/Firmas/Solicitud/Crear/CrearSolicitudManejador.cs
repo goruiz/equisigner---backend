@@ -19,14 +19,12 @@ using Equisigner.Core.Utilitarios;
 namespace Equisigner.Features.Firmas.Solicitud.Crear;
 
 /// <summary>
-/// Equivalente al metodo legacy <c>Solicitud.Generar</c> (Modelos/Solicitud.cs): genera una
-/// nueva solicitud de firma electronica, calculando la FechaVigencia a partir de
+/// Genera una nueva solicitud de firma electronica, calculando la FechaVigencia a partir de
 /// <c>EntidadFirmaEntidad.MesesVigencia</c> y asociando los documentos recibidos.
 ///
 /// Incluye la orquestacion completa: sincronizacion del cliente con el microservicio externo
-/// (equivalente a <c>modeloCliente.ConsultaMicroservicio</c>, fuera de la transaccion de
-/// Solicitud/Documento), generacion de PDF cuando se recibe HTML para cualquier entidad
-/// (equivalente a <c>modeloHtmlToPDF.ConvertirInterno</c>), notificacion por correo
+/// (fuera de la transaccion de Solicitud/Documento), generacion de PDF cuando se recibe HTML para cualquier entidad
+/// notificacion por correo
 /// electronico, redireccion HTTP simple y despacho hacia los sub-sistemas CRM configurados en
 /// Aplicacion.Metodos, estos ultimos tres en modo best-effort.
 /// </summary>
@@ -45,15 +43,13 @@ public class CrearSolicitudManejador(
     Microsoft.Extensions.Options.IOptions<Equisigner.Features.Firmas.FirmaPublica.FirmaPublicaOpciones>? opcionesFirma = null)
 {
     /// <summary>
-    /// Equivalente a modeloCatalogoCredenciales.Buscar("EQUISIGNERFIRMASIMPLE") del legacy: la
-    /// credencial almacena en <c>Url</c> el dominio base sobre el cual se concatena el Id de la
+    /// La credencial almacena en <c>Url</c> el dominio base sobre el cual se concatena el Id de la
     /// Solicitud para construir el enlace de firma (<c>UrlFirma</c>).
     /// </summary>
     private const string IdentificadorCredencialFirmaSimple = "EQUISIGNERFIRMASIMPLE";
 
     /// <summary>
-    /// Equivalente a Notificaciones.EnviarCorreoElectronico(tipo: 6) del legacy: plantilla usada
-    /// para el correo enviado a los EmailNotificantes (distinta de la plantilla del cliente).
+    /// Plantilla usada para el correo enviado a los EmailNotificantes (distinta de la plantilla del cliente).
     /// </summary>
     private const string IdentificadorPlantillaNotificantes = "PLANTILLACORREOELECTRONICONOTIFICANTES";
 
@@ -91,8 +87,7 @@ public class CrearSolicitudManejador(
 
         var usuarioId = usuarioActual.ObtenerId();
 
-        // Equivalente a modeloCliente.ConsultaMicroservicio(...) del legacy: se ejecuta fuera de
-        // la transaccion de Solicitud/Documento, ya que administra su propio DbContext.
+        // Se ejecuta fuera de la transaccion de Solicitud/Documento, ya que administra su propio DbContext.
         await sincronizarClienteManejador.EjecutarAsync(new SincronizarClienteDesdeMicroservicioSolicitudDto
         {
             Identificacion = solicitud.Identificacion,
@@ -110,40 +105,17 @@ public class CrearSolicitudManejador(
 
         await using var dbContext = await fabricaContexto.CrearDbContextEquisignerAsync();
 
-        var entidad = await (solicitud.EntidadGuid.HasValue
-                ? dbContext.EntidadesFirma.FirstOrDefaultAsync(e => e.Id == solicitud.EntidadGuid.Value)
-                : dbContext.EntidadesFirma.FirstOrDefaultAsync(e => e.IdLegacy == solicitud.Entidad))
-            ?? throw new ReglaNegocioException("No se encontro la entidad de firma especificada.");
+        var entidad = await dbContext.EntidadesFirma.FirstOrDefaultAsync(e => e.Id == solicitud.EntidadId)
+            ?? throw new NotFoundAppException("No se encontro la entidad de firma especificada.");
 
-        Guid? subEntidadId = null;
-        if (solicitud.SubEntidad.HasValue)
-        {
-            subEntidadId = await dbContext.EntidadesFirma
-                .Where(e => e.IdLegacy == solicitud.SubEntidad.Value)
-                .Select(e => (Guid?)e.Id)
-                .FirstOrDefaultAsync()
-                ?? throw new ReglaNegocioException("No se encontro la sub-entidad de firma especificada.");
-        }
+        if (solicitud.SubEntidadId.HasValue
+            && !await dbContext.EntidadesFirma.AnyAsync(e => e.Id == solicitud.SubEntidadId.Value))
+            throw new NotFoundAppException("No se encontro la sub-entidad de firma especificada.");
 
-        // Equivalente a Constantes.Estados.Guardado / Constantes.Tipo.Normal del legacy: en
-        // Solicitud.Generar() estos valores nunca los decide el llamador, se fijan siempre.
-        var estadoGuardadoId = await dbContext.Estados
-            .Where(e => e.IdLegacy == ConstantesLegacy.Estados.Guardado)
-            .Select(e => e.Id)
-            .FirstOrDefaultAsync();
+        // El estado y el tipo no los decide el llamador: toda solicitud nueva es Guardado/Normal.
+        var estadoGuardadoId = await dbContext.ObtenerEstadoIdAsync(CodigosCatalogo.Estados.Guardado);
+        var tipoNormalId = await dbContext.ObtenerTipoIdAsync(CodigosCatalogo.Tipos.Normal);
 
-        if (estadoGuardadoId == Guid.Empty)
-            throw new NotFoundAppException("Estado 'Guardado' no encontrado en la correlacion de estados.");
-
-        var tipoNormalId = await dbContext.Tipos
-            .Where(t => t.IdLegacy == ConstantesLegacy.Tipo.Normal)
-            .Select(t => t.Id)
-            .FirstOrDefaultAsync();
-
-        if (tipoNormalId == Guid.Empty)
-            throw new NotFoundAppException("Tipo 'Normal' no encontrado en la correlacion de tipos.");
-
-        // Equivalente a modeloCatalogoCredenciales.Buscar("EQUISIGNERFIRMASIMPLE") del legacy.
         var credencialFirmaSimple = await catalogoCredencialesQueryService.BuscarPorIdentificadorAsync(IdentificadorCredencialFirmaSimple)
             ?? throw new NotFoundAppException($"No se encontro la credencial '{IdentificadorCredencialFirmaSimple}'.");
 
@@ -161,7 +133,7 @@ public class CrearSolicitudManejador(
                 Id = guid,
                 EstadoId = estadoGuardadoId,
                 EntidadId = entidad.Id,
-                SubEntidadId = subEntidadId,
+                SubEntidadId = solicitud.SubEntidadId,
                 TipoId = tipoNormalId,
                 Usuario = solicitud.Usuario,
                 IdDependiente = guid,
@@ -174,11 +146,10 @@ public class CrearSolicitudManejador(
                 IngresoGestorDocumental = 0,
                 SignUuid = string.Empty,
                 DocId = string.Empty,
-                // Con Firma:UrlBasePaginaFirma configurada el enlace apunta a la pagina publica de firma; sin ella, comportamiento heredado.
+                // Con Firma:UrlBasePaginaFirma configurada el enlace apunta a la pagina publica de firma.
                 UrlFirma = Equisigner.Features.Firmas.FirmaPublica.ConstructorUrlFirma.Construir(credencialFirmaSimple.Url, opcionesFirma?.Value.UrlBasePaginaFirma, guid),
                 MotivoRechazo = string.Empty,
                 SolicitudValida = 0,
-                // Equivalente a "generarFirma.EmailNotificantes.Replace("\n","").Replace("\r","").Trim()" del legacy.
                 EmailNotificantes = solicitud.EmailNotificantes?.Replace("\n", string.Empty).Replace("\r", string.Empty).Trim(),
                 // Webhook de confirmacion de firma (Smart Insurance Hub): solo la URL, en el registro
                 // Guardado. Sin webhook queda NULL.
@@ -220,12 +191,10 @@ public class CrearSolicitudManejador(
                 logger.LogInformation("Solicitud {SolicitudId} creada con webhook de confirmacion de firma hacia {HostWebhook}.",
                     nuevaSolicitud.Id, new Uri(nuevaSolicitud.WebhookUrl).Host);
 
-            // Equivalente a "if (generarFirma.EnvioLink.Equals(1))" del legacy: la notificacion
-            // solo se envia cuando el llamador lo solicita explicitamente.
+            // La notificacion solo se envia cuando el llamador lo solicita explicitamente.
             if (solicitud.EnvioLink == 1)
             {
-                // Equivalente a Notificaciones.EnviarCorreoElectronico(tipo: 1) del legacy: correo
-                // al cliente, best-effort.
+                // Correo al cliente, best-effort.
                 try
                 {
                     await enviarNotificacionManejador.EjecutarAsync(new EnviarNotificacionSolicitudSolicitudDto
@@ -243,8 +212,7 @@ public class CrearSolicitudManejador(
                     logger.LogError(ex, "Error al enviar la notificacion de creacion de la solicitud {SolicitudId}.", nuevaSolicitud.Id);
                 }
 
-                // Equivalente a Notificaciones.EnviarCorreoElectronico(tipo: 6) del legacy: correo
-                // a los notificantes, solo si el campo no quedo vacio tras la sanitizacion.
+                // Correo a los notificantes, solo si el campo no quedo vacio tras la sanitizacion.
                 if (!string.IsNullOrWhiteSpace(nuevaSolicitud.EmailNotificantes?.Replace(",", string.Empty)))
                 {
                     try
@@ -267,54 +235,14 @@ public class CrearSolicitudManejador(
                 }
             }
 
-            // El legacy (modeloRedireccion.Enviar) tambien enviaba la redireccion HTTP simple con resultado "Enviado" al crear;
-            // esa llamada esta deshabilitada desde la migracion: solo se despacha el evento hacia los CRM (abajo).
+            // Despacha el evento hacia los sistemas CRM configurados en Aplicacion.Metodos (best-effort: nunca lanza).
+            await enviarRedireccionCrmManejador.EjecutarParaSolicitudAsync(dbContext, entidad, nuevaSolicitud, CodigosCatalogo.Estados.Enviado);
 
-            // Equivalente a modeloRedireccion.Solicitar(...) del legacy: despacha el evento hacia
-            // los sub-sistemas CRM configurados en Aplicacion.Metodos, en modo best-effort.
-            try
-            {
-                await enviarRedireccionCrmManejador.EjecutarParaSolicitudAsync(dbContext, entidad, nuevaSolicitud, ConstantesLegacy.Estados.Enviado);
-            }
-            catch (Exception ex)
-            {
-                logger.LogError(ex, "Error al despachar la redireccion CRM de la solicitud {SolicitudId}.", nuevaSolicitud.Id);
-            }
-
-            // Equivalente a "if (entidad.Id.Equals(Constantes.Entidad.Fianzas)) modeloRedireccion.NotificarGarantes(...)"
-            // del legacy: best-effort.
-            if (entidad.IdLegacy == ConstantesLegacy.Entidad.Fianzas)
-            {
+            // Notificacion a garantes solo para Fianzas (best-effort).
+            if (entidad.Codigo == CodigosCatalogo.Entidades.Fianzas)
                 await enviarNotificacionCrmEventosManejador.NotificarGarantesAsync(solicitud.Identificacion);
-            }
 
-            return new CrearSolicitudRespuestaDto
-            {
-                Id = nuevaSolicitud.Id,
-                EstadoId = nuevaSolicitud.EstadoId,
-                EntidadId = nuevaSolicitud.EntidadId,
-                SubEntidadId = nuevaSolicitud.SubEntidadId,
-                TipoId = nuevaSolicitud.TipoId,
-                Usuario = nuevaSolicitud.Usuario,
-                IdDependiente = nuevaSolicitud.IdDependiente,
-                Codigo = nuevaSolicitud.Codigo,
-                Identificacion = nuevaSolicitud.Identificacion,
-                Celular = nuevaSolicitud.Celular,
-                Email = nuevaSolicitud.Email,
-                FechaIngreso = nuevaSolicitud.FechaIngreso,
-                FechaVigencia = nuevaSolicitud.FechaVigencia,
-                IngresoGestorDocumental = nuevaSolicitud.IngresoGestorDocumental,
-                DescripcionIngresoGestorDocumental = nuevaSolicitud.DescripcionIngresoGestorDocumental,
-                SignUuid = nuevaSolicitud.SignUuid,
-                DocId = nuevaSolicitud.DocId,
-                UrlFirma = nuevaSolicitud.UrlFirma,
-                MotivoRechazo = nuevaSolicitud.MotivoRechazo,
-                SolicitudValida = nuevaSolicitud.SolicitudValida,
-                EmailNotificantes = nuevaSolicitud.EmailNotificantes,
-                Pagina = nuevaSolicitud.Pagina,
-                FirmarP12 = nuevaSolicitud.FirmarP12,
-                FirmanteFirmarP12 = nuevaSolicitud.FirmanteFirmarP12
-            };
+            return CrearSolicitudRespuestaDto.Desde(nuevaSolicitud);
         }
         catch (Exception)
         {

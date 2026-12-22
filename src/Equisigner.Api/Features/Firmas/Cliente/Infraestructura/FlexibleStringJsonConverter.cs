@@ -5,8 +5,7 @@ namespace Equisigner.Features.Firmas.Cliente.Infraestructura;
 
 /// <summary>
 /// Converter tolerante para campos del microservicio externo de clientes que a veces responden
-/// como string y otras veces como numero (ej. cli_dir_cod_prov, cli_dir_cod_ciudad), replicando
-/// el comportamiento dinamico (JObject/dynamic) que el legacy aplicaba con Newtonsoft.Json.
+/// como string y otras veces como numero (ej. cli_dir_cod_prov, cli_dir_cod_ciudad).
 /// </summary>
 public class FlexibleStringJsonConverter : JsonConverter<string?>
 {

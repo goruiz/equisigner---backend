@@ -2,7 +2,7 @@ namespace Equisigner.Features.Firmas.FirmaPublica;
 
 /// <summary>
 /// Endpoints anónimos de la página pública de firma (<c>/api/equisigner/firma-publica/{id}</c>). El firmante se identifica
-/// únicamente por el Guid de su enlace. Complementan (sin sustituir) los endpoints heredados de solicitud, que exponen más datos.
+/// únicamente por el Guid de su enlace. Complementan (sin sustituir) los endpoints de solicitud, que exponen más datos.
 /// </summary>
 public static class FirmaPublicaPuntoEntrada
 {

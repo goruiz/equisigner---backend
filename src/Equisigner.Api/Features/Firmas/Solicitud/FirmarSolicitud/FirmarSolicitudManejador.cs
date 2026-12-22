@@ -7,6 +7,7 @@ using Equisigner.Features.Firmas.Redireccion.EnviarRedireccionCrm;
 using Equisigner.Features.Firmas.Solicitud.Documento;
 using Equisigner.Features.Firmas.Solicitud.Documento.SubirDocumentoGestorDocumental;
 using Equisigner.Features.Firmas.Solicitud.FirmarSolicitud.Infraestructura;
+using Equisigner.Infrastructure.AlmacenDocumentos;
 using Equisigner.Infrastructure.Persistence;
 using Equisigner.Core.Excepciones;
 using Equisigner.Core.Utilitarios;
@@ -15,14 +16,10 @@ using EntidadFirmaEntidad = Equisigner.Features.Firmas.Entidad.EntidadFirmaEntid
 namespace Equisigner.Features.Firmas.Solicitud.FirmarSolicitud;
 
 /// <summary>
-/// Equivalente al contrato publico legacy <c>SolicitudController.Firmar</c> /
-/// <c>Modelos/Solicitud.cs::Firmar</c>: busca la solicitud vigente para el Guid/Identificacion/
-/// Entidad recibidos, y si ya esta firmada retorna la solicitud existente (idempotencia); en
-/// caso contrario invoca el pipeline sincrono ECLISOFT (equivalente a
-/// <c>Firma.FirmarSinOTP</c>), persiste la nueva <see cref="SolicitudEntidad"/> y sus
-/// <see cref="DocumentoEntidad"/>, intenta la subida best-effort al Gestor Documental y despacha
-/// las notificaciones/redirecciones CRM, replicando el envelope <c>IRespuesta&lt;Entidades.Solicitud&gt;</c>
-/// observado por el front Angular (<c>firma-modelo.service.ts::firmarSolicitud</c>).
+/// Busca la solicitud vigente para el Guid/Identificacion/Entidad recibidos y, si ya esta firmada, retorna la solicitud
+/// existente (idempotencia); en caso contrario invoca el pipeline sincrono ECLISOFT, persiste la nueva
+/// <see cref="SolicitudEntidad"/> y sus <see cref="DocumentoEntidad"/>, intenta la subida best-effort al Gestor Documental
+/// y despacha las notificaciones/redirecciones CRM.
 /// </summary>
 public class FirmarSolicitudManejador(
     IFabricaContextoBaseDatos fabricaContexto,
@@ -34,7 +31,7 @@ public class FirmarSolicitudManejador(
     EnviarNotificacionCrmEventosManejador enviarNotificacionCrmEventosManejador,
     EnviarNotificacionSolicitudManejador enviarNotificacionSolicitudManejador,
     ILogger<FirmarSolicitudManejador> logger,
-    Equisigner.Infrastructure.AlmacenDocumentos.IAlmacenDocumentos almacenDocumentos,
+    IAlmacenDocumentos almacenDocumentos,
     IEnumerable<IObservadorSolicitudFirmada> observadores)
 {
     private const string IdentificadorAutenticacion = "ECLISOFTAUTENTICACION";
@@ -63,7 +60,7 @@ public class FirmarSolicitudManejador(
             .Where(s => s.IdDependiente == solicitud.Guid
                 && s.Identificacion == solicitud.Identificacion
                 && s.EntidadId == entidad.Id
-                && s.Estado != null && s.Estado.IdLegacy == ConstantesLegacy.Estados.Firmado)
+                && s.Estado != null && s.Estado.Codigo == CodigosCatalogo.Estados.Firmado)
             .OrderByDescending(s => s.FechaIngreso)
             .ThenByDescending(s => s.Id)
             .FirstOrDefaultAsync(cancellationToken);
@@ -82,20 +79,10 @@ public class FirmarSolicitudManejador(
             await DocumentosFirmaUtilitario.LeerDocumentosAsync(documentosFirmados, almacenDocumentos, cancellationToken);
             await NotificarObservadoresAsync(new(solicitud.Guid, solicitudFirmada.Id, entidad.Id, EsReintento: true));
 
-            return new FirmarSolicitudRespuestaDto
-            {
-                Codigo = 200,
-                Mensaje = "Exito",
-                Datos = MapearDatos(solicitudFirmada)
-            };
+            return MapearRespuesta(solicitudFirmada);
         }
 
-        var estadoFirmadoId = await dbContext.Estados
-            .Where(e => e.IdLegacy == ConstantesLegacy.Estados.Firmado)
-            .Select(e => e.Id)
-            .FirstOrDefaultAsync(cancellationToken);
-        if (estadoFirmadoId == Guid.Empty)
-            throw new ReglaNegocioException("No se encontro el estado Firmado.");
+        var estadoFirmadoId = await dbContext.ObtenerEstadoIdAsync(CodigosCatalogo.Estados.Firmado, cancellationToken);
 
         var solicitudEntidad = await dbContext.Solicitudes
             .Where(s => s.IdDependiente == solicitud.Guid
@@ -109,10 +96,10 @@ public class FirmarSolicitudManejador(
         var cliente = await dbContext.Clientes
             .FirstOrDefaultAsync(c => c.Identificacion == solicitud.Identificacion, cancellationToken);
 
-        // ETAPA 0: Pipeline sincrono ECLISOFT (equivalente a modeloFirma.FirmarSinOTP(datos)).
+        // ETAPA 0: Pipeline sincrono ECLISOFT (autenticar, crear solicitud, subir documentos, firmar y consultar).
         var (archivosFirmados, signUuidFirma, docIdFirma, intento) = await FirmarEnEclisoftAsync(dbContext, solicitudEntidad, entidad, solicitud, cancellationToken);
 
-        // Equivalente a ActualizarSolicitudValida(datos.Guid) del legacy, tras la firma exitosa.
+        // Marca la solicitud original como ya procesada tras la firma exitosa.
         var solicitudRaiz = await dbContext.Solicitudes
             .FirstOrDefaultAsync(s => s.Id == solicitud.Guid, cancellationToken);
         if (solicitudRaiz is not null)
@@ -123,9 +110,7 @@ public class FirmarSolicitudManejador(
             Id = Guid.NewGuid(),
             EstadoId = estadoFirmadoId,
             EntidadId = entidad.Id,
-            SubEntidadId = solicitud.SubEntidadId.HasValue && solicitud.SubEntidadId.Value > 0
-                ? solicitudEntidad.SubEntidadId
-                : solicitudEntidad.SubEntidadId,
+            SubEntidadId = solicitudEntidad.SubEntidadId,
             Codigo = solicitud.Codigo,
             IdDependiente = solicitud.Guid,
             Identificacion = solicitud.Identificacion,
@@ -140,7 +125,6 @@ public class FirmarSolicitudManejador(
             UrlFirma = string.Empty,
             MotivoRechazo = string.Empty,
             SolicitudValida = 0,
-            // Equivalente al legacy `solicitud.Usuario = datos.OTP;` en Modelos/Solicitud.cs::Firmar.
             Usuario = solicitud.OTP
         };
 
@@ -165,7 +149,7 @@ public class FirmarSolicitudManejador(
                 Tipo = "application/pdf",
                 FechaCreacion = FechaEcuador.Ahora
             };
-            await Equisigner.Infrastructure.AlmacenDocumentos.DocumentoAlmacenExtensiones.GuardarContenidoAsync(documentoNuevo, almacenDocumentos, nuevaSolicitud.Id, archivosFirmados[i], cancellationToken);
+            await documentoNuevo.GuardarContenidoAsync(almacenDocumentos, nuevaSolicitud.Id, archivosFirmados[i], cancellationToken);
             documentosNuevos.Add(documentoNuevo);
         }
 
@@ -197,11 +181,11 @@ public class FirmarSolicitudManejador(
                         ExtensionArchivo = "pdf",
                         ArchivoBase64 = Convert.ToBase64String(archivosFirmados[i]),
                         Codigo = solicitud.Codigo,
-                        FechaFirma = DateTime.Now.ToString("yyyy-MM-dd")
+                        FechaFirma = FechaEcuador.Ahora.ToString("yyyy-MM-dd")
                     };
 
                     (bool exitoso, string? mensaje) resultadoGestorDocumental = await subirDocumentoGestorDocumentalManejador.EjecutarAsync(
-                        entidad, documentoGestor, entidad.IdLegacy ?? 0, cancellationToken);
+                        entidad, documentoGestor, cancellationToken);
 
                     if (!resultadoGestorDocumental.exitoso)
                     {
@@ -209,8 +193,7 @@ public class FirmarSolicitudManejador(
                         continue;
                     }
 
-                    // Equivalente al legacy `ActualizarEstadoIngresoGestorDocumenal(guid, ...)`
-                    // (Modelos/Solicitud.cs::Firmar): marca el ingreso exitoso al Gestor Documental.
+                    // Marca el ingreso exitoso al Gestor Documental.
                     nuevaSolicitud.IngresoGestorDocumental = 1;
                     nuevaSolicitud.DescripcionIngresoGestorDocumental = resultadoGestorDocumental.mensaje;
                 }
@@ -226,15 +209,14 @@ public class FirmarSolicitudManejador(
         // ETAPA 3: Redireccion / Webhook + sincronizacion CRM (Aislado y Tolerante a Fallos).
         try
         {
-            await enviarRedireccionCrmManejador.EjecutarParaSolicitudAsync(dbContext, entidad, nuevaSolicitud, ConstantesLegacy.Estados.Firmado, cancellationToken);
+            await enviarRedireccionCrmManejador.EjecutarParaSolicitudAsync(dbContext, entidad, nuevaSolicitud, CodigosCatalogo.Estados.Firmado, cancellationToken);
         }
         catch (Exception exRedireccion)
         {
             logger.LogError(exRedireccion, "Error en redireccion/webhook para Solicitud {Guid}: {Message}", nuevaSolicitud.Id, exRedireccion.Message);
         }
 
-        // ETAPA 3.1: Notificacion por correo de "firmado exitosamente" (equivalente a
-        // Notificaciones.EnviarCorreoElectronico(tipo: 2) del legacy, aislada y tolerante a fallos).
+        // ETAPA 3.1: Notificacion por correo de "firmado exitosamente" (aislada y tolerante a fallos).
         try
         {
             await enviarNotificacionSolicitudManejador.EjecutarAsync(new EnviarNotificacionSolicitudSolicitudDto
@@ -258,9 +240,9 @@ public class FirmarSolicitudManejador(
         // ETAPA 4: Servicios satelite especificos por entidad (Aislados y Tolerantes a Fallos).
         try
         {
-            if (entidad.IdLegacy == ConstantesLegacy.Entidad.Fianzas)
+            if (entidad.Codigo == CodigosCatalogo.Entidades.Fianzas)
                 await enviarNotificacionCrmEventosManejador.NotificarGarantesAsync(solicitud.Identificacion, cancellationToken);
-            else if (entidad.IdLegacy == ConstantesLegacy.Entidad.Finiquito)
+            else if (entidad.Codigo == CodigosCatalogo.Entidades.Finiquito)
                 await enviarNotificacionCrmEventosManejador.EjecutarFiniquitoAsync(solicitud.Codigo ?? string.Empty, cancellationToken);
         }
         catch (Exception exCrmEventos)
@@ -271,18 +253,12 @@ public class FirmarSolicitudManejador(
         // ETAPA 5: Observadores de solicitud firmada (aislados y tolerantes a fallos).
         await NotificarObservadoresAsync(new(solicitud.Guid, nuevaSolicitud.Id, entidad.Id, EsReintento: false));
 
-        return new FirmarSolicitudRespuestaDto
-        {
-            Codigo = 200,
-            Mensaje = "Exito",
-            Datos = MapearDatos(nuevaSolicitud)
-        };
+        return MapearRespuesta(nuevaSolicitud);
     }
 
     /// <summary>
     /// Orquesta el pipeline sincrono contra ECLISOFT (autenticar, crear solicitud, subir
-    /// documento(s), subir imagen QR, generar OTP, firmar y consultar documento(s) firmado(s)),
-    /// equivalente al legacy <c>Firma.FirmarSinOTP</c> (Modelos/Firma.cs). Cualquier fallo en un
+    /// documento(s), subir imagen QR, generar OTP, firmar y consultar documento(s) firmado(s)). Cualquier fallo en un
     /// paso intermedio detiene el flujo y lanza <see cref="ReglaNegocioException"/>.
     /// </summary>
     private async Task<(List<byte[]> Archivos, string SignUuid, string DocId, IntentoFirmaEntidad Intento)> FirmarEnEclisoftAsync(
@@ -345,7 +321,7 @@ public class FirmarSolicitudManejador(
         var credencialSubirDocumento = await catalogoCredencialesQueryService.BuscarPorIdentificadorAsync(IdentificadorSubirDocumento, cancellationToken)
             ?? throw new ReglaNegocioException($"No se encontro la credencial '{IdentificadorSubirDocumento}' en el catalogo.");
 
-        // Equivalente al legacy Firma.FirmarSinOTP: el id usado luego para firmar (FDocumentos.id)
+        // El id usado luego para firmar (FDocumentos.id)
         // es el id devuelto por ECLISOFT en la subida (doc.detail[0].id), no el id local de la BD.
         var idsDocumentosEclisoft = new Dictionary<Guid, string>();
 
@@ -373,8 +349,7 @@ public class FirmarSolicitudManejador(
 
         var credencialSubirImagen = await catalogoCredencialesQueryService.BuscarPorIdentificadorAsync(IdentificadorSubirImagen, cancellationToken)
             ?? throw new ReglaNegocioException($"No se encontro la credencial '{IdentificadorSubirImagen}' en el catalogo.");
-
-        // Equivalente al legacy `Firma.SubirImagen`: el QR codifica un texto compuesto con los
+        // El QR codifica un texto compuesto con los
         // datos del firmante, no solo el signUuid.
         var nombreFirmante = !string.IsNullOrWhiteSpace(solicitud.Nombre)
             ? solicitud.Nombre
@@ -383,7 +358,7 @@ public class FirmarSolicitudManejador(
         var textoQr = $"Identificación: {solicitud.Identificacion}\n" +
             $"Nombre: {nombreFirmante}\n" +
             $"Correo Electrónico: {solicitud.Email}\n" +
-            $"Fecha Firma: {DateTime.Now:yyyy-MM-dd}";
+            $"Fecha Firma: {FechaEcuador.Ahora:yyyy-MM-dd}";
 
         var qrBytes = GenerarQrUtilitario.Generar(textoQr);
         var subidaImagen = await eclisoftClient.SubirImagenAsync(credencialSubirImagen.Url ?? string.Empty, signUuid, token, qrBytes, "qr.png", cancellationToken);
@@ -402,12 +377,10 @@ public class FirmarSolicitudManejador(
         var credencialFirmarDocumento = await catalogoCredencialesQueryService.BuscarPorIdentificadorAsync(IdentificadorFirmarDocumento, cancellationToken)
             ?? throw new ReglaNegocioException($"No se encontro la credencial '{IdentificadorFirmarDocumento}' en el catalogo.");
 
-        // Equivalente al legacy `datos.PosicionFirma = entidad.PosicionFirma;` en Solicitud.Firmar:
-        // la posicion de firma siempre se toma de la configuracion de la Entidad, no del request.
+        // La posicion de firma siempre se toma de la configuracion de la Entidad, no del request.
         var posicionFirma = entidad.PosicionFirma;
 
-        // Equivalente al legacy `firmaDocumentos.page = solicitud.Pagina;` en Firma.FirmarSinOTP:
-        // la pagina si proviene del request, con el valor persistido como respaldo.
+        // La pagina si proviene del request, con el valor persistido como respaldo.
         var pagina = !string.IsNullOrWhiteSpace(solicitud.Pagina)
             ? solicitud.Pagina
             : solicitudEntidad.Pagina?.ToString() ?? "0";
@@ -441,8 +414,7 @@ public class FirmarSolicitudManejador(
         if (archivosFirmados.Count != documentos.Count || archivosFirmados.Any(archivo => archivo.Length == 0))
             throw new ReglaNegocioException("ECLISOFT no devolvio todos los documentos firmados con contenido; requiere conciliacion manual.");
 
-        // Equivalente al legacy `solicitud.SignUuid = rsFirma.Datos.SignUuid; solicitud.DocId = rsFirma.Datos.DocId;`
-        // en Modelos/Solicitud.cs::Firmar: SignUuid es el signuuid de ECLISOFT de ESTA firma (no el de
+        // SignUuid es el signuuid de ECLISOFT de ESTA firma (no el de
         // la solicitud anterior) y DocId es la lista serializada de ids de documentos de ECLISOFT.
         var docId = System.Text.Json.JsonSerializer.Serialize(idsDocumentos);
 
@@ -470,7 +442,7 @@ public class FirmarSolicitudManejador(
         }
     }
 
-    private static FirmarSolicitudDatosDto MapearDatos(SolicitudEntidad solicitud) => new()
+    private static FirmarSolicitudRespuestaDto MapearRespuesta(SolicitudEntidad solicitud) => new()
     {
         Id = solicitud.Id,
         EstadoId = solicitud.EstadoId,
@@ -493,9 +465,7 @@ public class FirmarSolicitudManejador(
     };
 
     /// <summary>
-    /// Equivalente al bloque de adecuacion del nombre de archivo en el legacy
-    /// <c>Modelos/Solicitud.cs::Firmar</c> (dentro del foreach de <c>rsFirma.Datos.Archivo</c>):
-    /// el nombre del documento firmado varia segun el tipo de Entidad.
+    /// Nombre del archivo firmado: el nombre del documento firmado varia segun el tipo de Entidad.
     /// Con mas de un documento se agrega el sufijo <c>-{numero}</c> (numero desde 1) para que
     /// cada documento tenga un nombre unico en el Gestor Documental (LEMFiles), que reemplaza el archivo con el
     /// mismo nombre. Con un solo documento el nombre no cambia. Documentos Regulatorios conserva su
@@ -505,34 +475,33 @@ public class FirmarSolicitudManejador(
     {
         var sufijo = totalDocumentos > 1 ? $"-{contador + 1}" : string.Empty;
 
-        if (entidad.IdLegacy == ConstantesLegacy.Entidad.RolPago || entidad.IdLegacy == ConstantesLegacy.Entidad.FormularioEmpleados)
+        if (entidad.Codigo is CodigosCatalogo.Entidades.RolPago or CodigosCatalogo.Entidades.FormularioEmpleados)
             return $"{solicitud.Codigo}{sufijo}";
 
-        if (entidad.IdLegacy == ConstantesLegacy.Entidad.DocumentosRegulatorios)
+        if (entidad.Codigo == CodigosCatalogo.Entidades.DocumentosRegulatorios)
         {
-            var fecha = DateTime.Now.ToString("yyyyMMddhhmmss");
-            return $"{solicitud.Identificacion} - {entidad.Descripcion?.ToUpper()} {DateTime.Now.Year} - {fecha}{contador}";
+            var fecha = FechaEcuador.Ahora.ToString("yyyyMMddHHmmss");
+            return $"{solicitud.Identificacion} - {entidad.Descripcion?.ToUpper()} {FechaEcuador.Ahora.Year} - {fecha}{contador}";
         }
 
-        if (entidad.IdLegacy == ConstantesLegacy.Entidad.Fianzas)
+        if (entidad.Codigo == CodigosCatalogo.Entidades.Fianzas)
         {
-            var fecha = DateTime.Now.ToString("dd/MM/yyyy");
+            var fecha = FechaEcuador.Ahora.ToString("dd/MM/yyyy");
             return $"{solicitud.Identificacion} INFORMACION BASICA CLIENTE {fecha}{sufijo}";
         }
 
-        if (entidad.IdLegacy == ConstantesLegacy.Entidad.Finiquito)
+        if (entidad.Codigo == CodigosCatalogo.Entidades.Finiquito)
         {
-            var fecha = FormatearFecha(DateTime.Now);
+            var fecha = FormatearFecha(FechaEcuador.Ahora);
             return $"{solicitud.Identificacion} - {solicitud.Codigo} - {entidad.Descripcion?.ToUpper()} - {fecha}{sufijo}";
         }
 
-        var fechaDefecto = FormatearFecha(DateTime.Now);
+        var fechaDefecto = FormatearFecha(FechaEcuador.Ahora);
         return $"{solicitud.Identificacion} - {entidad.Descripcion?.ToUpper()} - {fechaDefecto}{sufijo}";
     }
 
     /// <summary>
-    /// Equivalente al legacy <c>Utilitarios.Utilitarios.FormatDate(DateTime)</c>: retorna
-    /// "{MES EN ESPANOL} {ANIO}" (ej. "ENERO 2025").
+    /// Retorna "{MES EN ESPANOL} {ANIO}" (ej. "ENERO 2025").
     /// </summary>
     private static string FormatearFecha(DateTime fecha)
     {

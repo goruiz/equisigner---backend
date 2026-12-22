@@ -1,26 +1,25 @@
 namespace Equisigner.Features.Firmas.Redireccion.EnviarRedireccionCrm;
 
 /// <summary>
-/// Datos requeridos para despachar el evento de estado de una Solicitud hacia los sub-sistemas
-/// CRM externos configurados en <c>Aplicacion.Metodos</c> (equivalente al legacy
-/// <c>ConexionExterna.Guardar</c>): Formulario UAF, Documentos Electronicos, Polizas
-/// Electronicas y Autorizacion de Debito.
+/// Datos requeridos para despachar el evento de estado de una solicitud hacia los sistemas CRM
+/// externos configurados en <c>Aplicacion.Metodos</c>: Formulario UAF, Documentos Electronicos,
+/// Polizas Electronicas y Autorizacion de Debito.
 /// </summary>
 public class EnviarRedireccionCrmSolicitudDto
 {
     public required Guid EntidadId { get; set; }
 
-    /// <summary>Identificador legacy (long) de la Entidad, usado como tipo_entidad en el payload de Formulario UAF.</summary>
-    public required long EntidadIdLegacy { get; set; }
+    /// <summary>Codigo de integracion de la entidad (<c>tipo_entidad</c> en el payload de Formulario UAF).</summary>
+    public required long EntidadCodigoIntegracion { get; set; }
 
-    /// <summary>Identificador legacy (long) de la SubEntidad, usado como subtipo_entidad en el payload de Formulario UAF.</summary>
-    public long? SubEntidadIdLegacy { get; set; }
+    /// <summary>Codigo de integracion de la subentidad (<c>subtipo_entidad</c> en el payload de Formulario UAF).</summary>
+    public long? SubEntidadCodigoIntegracion { get; set; }
 
-    /// <summary>Identificador legacy (long) de la Aplicacion, usado como idAplicacion en los payloads CRM.</summary>
-    public required long AplicacionIdLegacy { get; set; }
+    /// <summary>Codigo de integracion de la aplicacion (<c>idAplicacion</c> en los payloads CRM).</summary>
+    public required long AplicacionCodigoIntegracion { get; set; }
 
-    /// <summary>Estado legacy (long, ver <c>ConstantesLegacy.Estados</c>) que origina el despacho.</summary>
-    public required long EstadoIdLegacy { get; set; }
+    /// <summary>Codigo numerico del estado que origina el despacho, tal como lo espera el CRM.</summary>
+    public required long EstadoCodigoCrm { get; set; }
 
     public required int TipoDocumentoEnvio { get; set; }
 

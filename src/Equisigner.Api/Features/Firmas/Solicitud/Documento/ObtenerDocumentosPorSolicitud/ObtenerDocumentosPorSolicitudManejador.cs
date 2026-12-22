@@ -5,8 +5,7 @@ namespace Equisigner.Features.Firmas.Solicitud.Documento.ObtenerDocumentosPorSol
 
 /// <summary>
 /// Lista los documentos (solo metadatos, sin el binario Base64) asociados a una Solicitud,
-/// equivalente al legacy "Gestion/Documento/Descargar" (alcance de esta iteracion: consulta de
-/// metadatos; la descarga del binario se implementara en una iteracion posterior).
+/// (la descarga del binario se resuelve en el slice DescargarDocumento).
 /// </summary>
 public class ObtenerDocumentosPorSolicitudManejador(IFabricaContextoBaseDatos fabricaContexto)
 {

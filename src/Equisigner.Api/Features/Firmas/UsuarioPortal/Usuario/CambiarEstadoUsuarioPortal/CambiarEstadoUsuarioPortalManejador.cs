@@ -7,9 +7,8 @@ using Equisigner.Core.Utilitarios;
 namespace Equisigner.Features.Firmas.UsuarioPortal.Usuario.CambiarEstadoUsuarioPortal;
 
 /// <summary>
-/// Equivalente al legacy <c>Usuario.Eliminar</c> (Modelos/Usuario.cs): en el legacy no elimina
-/// fisicamente, alterna el campo Estado. Aqui se replica ese comportamiento sobre el campo
-/// Activo, manteniendo paridad funcional con el flujo del front (activar/desactivar acceso).
+/// No elimina fisicamente: alterna el campo
+/// Activo, segun el flujo del front (activar/desactivar acceso).
 /// </summary>
 public class CambiarEstadoUsuarioPortalManejador(
     IFabricaContextoBaseDatos fabricaContexto,

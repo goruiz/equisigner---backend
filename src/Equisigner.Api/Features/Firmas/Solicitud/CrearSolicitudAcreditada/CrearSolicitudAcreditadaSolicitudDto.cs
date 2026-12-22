@@ -2,14 +2,12 @@ namespace Equisigner.Features.Firmas.Solicitud.CrearSolicitudAcreditada;
 
 /// <summary>
 /// Datos de entrada para generar una solicitud de firma certificada (acreditada/biometrica)
-/// contra ECLISOFT Onboarding, equivalente al legacy <c>Modelos/Solicitud.cs::GenerarAcreditada</c>
-/// (endpoint <c>POST Acreditada/Generar</c>). A diferencia de <c>CrearSolicitud</c>, exige
-/// exactamente un unico archivo (<c>generarFirma.Archivo.Count != 1</c> es error en el legacy).
+/// contra ECLISOFT Onboarding. A diferencia de <c>CrearSolicitud</c>, exige exactamente un unico archivo.
 /// </summary>
 public class CrearSolicitudAcreditadaSolicitudDto
 {
-    /// <summary>Identificador legacy (long) de la Entidad; se resuelve internamente al Guid destino via IdLegacy.</summary>
-    public required long EntidadId { get; set; }
+    /// <summary>Identificador de la entidad de firma.</summary>
+    public required Guid EntidadId { get; set; }
     public string? Codigo { get; set; }
     public required string Identificacion { get; set; }
     public required string Celular { get; set; }
@@ -20,7 +18,7 @@ public class CrearSolicitudAcreditadaSolicitudDto
     public required CrearSolicitudAcreditadaArchivoDto Archivo { get; set; }
 
     /// <summary>
-    /// Equivalente a <c>GenerarFirma.EnvioLink</c> del legacy: si es 1, se envia notificacion
+    /// Si es 1, se envia notificacion
     /// por correo con el enlace de firma (best-effort, no interrumpe la creacion).
     /// </summary>
     public int EnvioLink { get; set; }

@@ -1,10 +1,7 @@
 namespace Equisigner.Features.Firmas.Solicitud.PreFirmar;
 
 /// <summary>
-/// Datos de entrada para pre-firmar una solicitud de forma asincrona, equivalente al legacy
-/// <c>ViewModels.FirmarDocumento</c> encolado en Azure Service Bus. Se conservan todos los
-/// campos del legacy (incluso los no usados internamente) para no romper el contrato con
-/// el front Angular que ya envia este payload completo.
+/// Datos de entrada para pre-firmar una solicitud de forma asincrona; es tambien el mensaje que se encola en Azure Service Bus.
 /// </summary>
 public class PreFirmarSolicitudDto
 {
@@ -12,8 +9,7 @@ public class PreFirmarSolicitudDto
     public required Guid Guid { get; set; }
 
     /// <summary>
-    /// Id Guid nativo de la Entidad de firma (tabla <c>Equisigner.Entidad</c>), no el IdLegacy
-    /// numerico. El front Angular reenvia aqui el mismo Guid recibido en
+    /// Id de la Entidad de firma (tabla <c>Equisigner.Entidad</c>), el mismo recibido en
     /// <c>ObtenerSolicitudPorGuid::Solicitud.Entidad.Id</c>.
     /// </summary>
     public Guid Entidad { get; set; }

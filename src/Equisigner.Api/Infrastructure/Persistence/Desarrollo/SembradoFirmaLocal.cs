@@ -62,9 +62,9 @@ public sealed class FirmaLocalOpciones
 /// </summary>
 public static class SembradoFirmaLocal
 {
-    public const long IdLegacyAplicacion = 9001;
-    public const long IdLegacyEntidadSinOtp = 9001;
-    public const long IdLegacyEntidadConOtp = 9002;
+    public const string DescripcionAplicacion = "Pruebas de firma local";
+    public const string CodigoEntidadSinOtp = "PRUEBA_SIN_OTP";
+    public const string CodigoEntidadConOtp = "PRUEBA_CON_OTP";
 
     private static readonly string[] OperacionesConSignUuid = ["SubirDocumento", "SubirImagen", "GenerarOtp", "FirmarDocumento", "ConsultarDocumentoFirmado"];
 
@@ -189,32 +189,30 @@ public static class SembradoFirmaLocal
 
     private static async Task<int> SembrarEntidadesAsync(BddEquisignerContext db)
     {
-        await SembradoDesarrollo.SembrarCatalogosBaseAsync(db);
-
         var cambios = 0;
-        var aplicacion = await db.Aplicaciones.FirstOrDefaultAsync(a => a.IdLegacy == IdLegacyAplicacion);
+        var aplicacion = await db.Aplicaciones.FirstOrDefaultAsync(a => a.Descripcion == DescripcionAplicacion);
         if (aplicacion is null)
         {
             aplicacion = new AplicacionEntidad
             {
-                Id = Guid.NewGuid(), IdLegacy = IdLegacyAplicacion, Descripcion = "Pruebas de firma local", FechaCreacion = FechaEcuador.Ahora
+                Id = Guid.NewGuid(), Descripcion = DescripcionAplicacion, FechaCreacion = FechaEcuador.Ahora
             };
             db.Aplicaciones.Add(aplicacion);
             cambios++;
         }
 
-        foreach (var (idLegacy, descripcion, otp) in new (long, string, int)[]
+        foreach (var (codigo, descripcion, otp) in new[]
                  {
-                     (IdLegacyEntidadSinOtp, "Contrato de prueba", 0),
-                     (IdLegacyEntidadConOtp, "Contrato de prueba con OTP", 1)
+                     (CodigoEntidadSinOtp, "Contrato de prueba", 0),
+                     (CodigoEntidadConOtp, "Contrato de prueba con OTP", 1)
                  })
         {
-            if (await db.EntidadesFirma.AnyAsync(e => e.IdLegacy == idLegacy))
+            if (await db.EntidadesFirma.AnyAsync(e => e.Codigo == codigo))
                 continue;
 
             db.EntidadesFirma.Add(new EntidadFirmaEntidad
             {
-                Id = Guid.NewGuid(), AplicacionId = aplicacion.Id, IdLegacy = idLegacy, Descripcion = descripcion,
+                Id = Guid.NewGuid(), AplicacionId = aplicacion.Id, Codigo = codigo, Descripcion = descripcion,
                 MesesVigencia = 1, Otp = otp, PosicionFirma = "10, 10, 150, 59", SubirGestorDocumental = 0,
                 TextoContenido = "Se ha generado una solicitud de firma electrónica. Revise el documento y fírmelo desde el enlace.",
                 TextoAceptacion = "Su documento fue firmado correctamente. Adjuntamos una copia firmada.",

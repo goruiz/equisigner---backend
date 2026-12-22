@@ -23,9 +23,9 @@ Cliente HTTP ──► ManejadorErroresMiddleware ──► CORS ──► Swagg
 | Carpeta | Contenido |
 |---|---|
 | `Program.cs` | Composición mínima: servicios, pipeline, endpoints. |
-| `Core/` | Elementos transversales sin dependencias de infraestructura: `Dominio` (`IAuditable`, `ISoftDelete`), `Excepciones` (`ReglaNegocioException`, `ValidacionAppException`, `NotFoundAppException`, `FirmaEnCursoException`), `Middleware` (manejo centralizado de errores), `Seguridad` (`IUsuarioActual`), `Utilitarios` (`FechaEcuador`, `TextoUtil`, `ConstantesLegacy`, paginación), `Hosting` (registro de servicios API y mapeo de endpoints), `Opciones` (opciones tipadas de CORS, Swagger, Gotenberg, límites, Hangfire). |
-| `Infrastructure/` | `Persistence` (`BddEquisignerContext`, `IFabricaContextoBaseDatos`/`FabricaContextoBaseDatos`, fábrica de diseño, `Migrations`), `AlmacenDocumentos` (almacén en carpeta compartida), `InfrastructureModule` (DI de persistencia, almacén, Gotenberg, Hangfire, validadores). |
-| `Features/Firmas/` | Módulo Firmas: `Aplicacion`, `CatalogoCredenciales`, `Certificado`, `Cliente`, `Entidad`, `Estado`, `Tipo`, `Solicitud` (+ Documento, Eclisoft, FirmarSolicitud, PreFirmar, Reintento, Reproceso, WebhookConfirmacionFirma...), `SolicitudDetalle`, `Notificaciones`, `Redireccion`, `UsuarioPortal`, `EtlMigracionDatos`. Registro: `FirmasModule` (`AddFirmas`, `MapFirmas`). |
+| `Core/` | Elementos transversales sin dependencias de infraestructura: `Dominio` (`IAuditable`, `ISoftDelete`), `Excepciones` (`ReglaNegocioException`, `ValidacionAppException`, `NotFoundAppException`, `FirmaEnCursoException`), `Middleware` (manejo centralizado de errores), `Seguridad` (`IUsuarioActual`), `Utilitarios` (`FechaEcuador`, `TextoUtil`, `CodigosCatalogo`, `ConstantesNegocio`, paginación), `Hosting` (registro de servicios API y mapeo de endpoints), `Opciones` (opciones tipadas de CORS, Swagger, Gotenberg, límites, Hangfire). |
+| `Infrastructure/` | `Persistence` (`BddEquisignerContext`, `IFabricaContextoBaseDatos`/`FabricaContextoBaseDatos`, `CatalogosExtensiones`, fábrica de diseño, `Migrations`, `Desarrollo` con el sembrado), `AlmacenDocumentos` (almacén en carpeta compartida), `InfrastructureModule` (DI de persistencia, almacén, Gotenberg, Hangfire, validadores). |
+| `Features/Firmas/` | Módulo Firmas: `Aplicacion`, `CatalogoCredenciales`, `Certificado`, `Cliente`, `Entidad`, `Estado`, `Tipo`, `Solicitud` (+ Documento, Eclisoft, FirmarSolicitud, PreFirmar, Reintento, Reproceso, WebhookConfirmacionFirma...), `SolicitudDetalle`, `Notificaciones`, `Redireccion`, `UsuarioPortal`. Registro: `FirmasModule` (`AddFirmas`, `MapFirmas`). |
 | `Features/FirmaMasiva/` | Módulo Firma Masiva: `CargaEnvio` (plantilla, entrada, validación de Excel), `Configuracion`, `EntidadFirma`, `Envios` (confirmar, lotes, procesamiento Hangfire, salida). Registro: `FirmaMasivaModule`. |
 | `Features/Varios/` | Utilidades: conversión HTML a PDF. Registro: `VariosModule`. |
 | `Features/Gestion/` | Módulo Gestión: usuarios con permiso de visualización, grupos y asignaciones, consulta de solicitudes por grupos y fachada `/Gestion/*` (ver `GESTION.md`). Registro: `GestionModule`. |
@@ -40,7 +40,7 @@ Anatomía de un caso de uso (`Features/<Modulo>/<Entidad>/<Caso>/`):
 <Caso>Validador.cs        reglas FluentValidation (se registran todas por ensamblado)
 ```
 
-Las entidades EF (`*Entidad.cs`) y sus definiciones ETL (`*EtlDefiniciones.cs`) viven junto a la carpeta de su agregado
+Las entidades EF (`*Entidad.cs`) viven junto a la carpeta de su agregado
 dentro de cada módulo (ver D-02 en `DECISIONES.md`); el contexto EF las compone en `Infrastructure/Persistence`.
 
 ## Pipeline HTTP
@@ -54,10 +54,9 @@ dentro de cada módulo (ver D-02 en `DECISIONES.md`); el contexto EF las compone
    | cualquier otra | 500 con mensaje genérico (el detalle solo se registra en logs) |
 2. CORS según `Cors:OrigenesPermitidos` (si está vacío no se habilita ningún origen cruzado).
 3. Swagger/OpenAPI en `/swagger` (`Swagger:Habilitado`).
-4. Endpoints de Firmas/Firma Masiva/Varios bajo el grupo raíz `/api`, la fachada de compatibilidad `/Gestion/*` (sin `/api`) y `GET /health`.
+4. Endpoints de Firmas/Firma Masiva/Varios bajo el grupo raíz `/api`, la fachada `/Gestion/*` (sin `/api`) y `GET /health`.
 
-Algunos endpoints heredados responden con el sobre del sistema legacy `{ datos, codigo, mensaje, tokenFirma }` con HTTP 200 (p. ej.
-`solicitud` POST, `solicitud/ultimo-estado`); se conserva por compatibilidad con los consumidores existentes.
+Los endpoints nativos devuelven el DTO directamente (p. ej. `POST solicitud` responde 201 con la solicitud creada) y los errores salen siempre por el middleware, con su código HTTP real. La única excepción es la fachada `/Gestion/*`, que mantiene la envoltura `{ datos, codigo, mensaje }` que consume el frontend.
 
 ## Persistencia
 
@@ -65,7 +64,8 @@ Algunos endpoints heredados responden con el sobre del sistema legacy `{ datos, 
   (`await using var db = await fabrica.CrearDbContextEquisignerAsync()`), lo que permite contextos de vida corta (también en Hangfire) y sustituirlos en pruebas.
 - Auditoría (`IAuditable`: `FechaCreacion`, `CreadoPor`...) y borrado lógico (`ISoftDelete`: `EsEliminado`...). `CreadoPor` se toma de `IUsuarioActual`
   (hoy `Guid.Empty` porque no hay autenticación).
-- El motor ETL usa ADO.NET puro (`IFabricaContextoBaseDatos.CrearConexionSqlAsync`) contra la base legacy configurada.
+- Catálogos con código estable: `Estado`, `Tipo` y `Entidad` tienen una columna `Codigo` única que el negocio referencia mediante `CodigosCatalogo` (p. ej. `CodigosCatalogo.Estados.Firmado`). `CatalogosExtensiones.ObtenerEstadoIdAsync` / `ObtenerTipoIdAsync` resuelven código a `Guid` y lanzan `NotFoundAppException` si falta. `Entidad` y `Aplicacion` tienen además `CodigoIntegracion` (numérico), el identificador con el que los sistemas externos (CRM) los conocen.
+- El contenido binario de los documentos vive solo en el almacén (`AlmacenDocumentos`); la tabla `Documento` guarda la ruta, el tamaño y el hash.
 - `Nullable` está deshabilitado a propósito (ver D-05): el esquema (NULL/NOT NULL) del modelo EF depende de ello.
 
 ## Procesos en segundo plano
@@ -97,18 +97,18 @@ En `Development`, `SembradoDesarrollo` aplica migraciones y siembra datos de eje
 5. Generar migración: `dotnet ef migrations add <Nombre> --project src/Equisigner.Api --output-dir Infrastructure/Persistence/Migrations` y revisar el SQL con
    `dotnet ef migrations script <Anterior> <Nueva> --project src/Equisigner.Api`.
 6. Los manejadores se registran solos si terminan en `Manejador`; los validadores, si implementan `AbstractValidator<T>`.
-7. Reutilizar `ConstantesLegacy`, `IUsuarioActual`, `ValidacionAppException`/`NotFoundAppException`/`ReglaNegocioException`, `ResultadoPaginado` y las pruebas base de
+7. Reutilizar `CodigosCatalogo`, `ConstantesNegocio`, `CatalogosExtensiones`, `IUsuarioActual`, `ValidacionAppException`/`NotFoundAppException`/`ReglaNegocioException`, `ResultadoPaginado` y las pruebas base de
    `tests/Equisigner.Tests/Infra`.
 
 ## Habilitar autenticación en el futuro
 
 `Program.cs` y `EndpointsExtension` dejan el punto de extensión: `app.UseAuthentication(); app.UseAuthorization();` y `RequireAuthorization()` sobre el grupo `/api` y sobre el grupo `/Gestion` (`GestionFachada.MapGestionFachada`)
 (se hereda a todas las rutas; usar `.AllowAnonymous()` en `/health`). `IUsuarioActual` ya lee los claims `id`/`sub`/`nameidentifier` y `email`.
-El origen usaba JWT Bearer con `NameClaimType = "id"` y `MapInboundClaims = false`.
+Se recomienda JWT Bearer con `NameClaimType = "id"` y `MapInboundClaims = false`.
 
 ## Pruebas
 
-`tests/Equisigner.Tests` (xUnit): pruebas heredadas de contratos legacy (JSON exacto de `solicitud`, `ultimo-estado`, rechazo, validación de cruce de Excel),
+`tests/Equisigner.Tests` (xUnit): pruebas de contrato de los endpoints de solicitud (crear, rechazar, último estado) y de la validación de cruce de Excel,
 unitarias (middleware, paginación, opciones, `IUsuarioActual`) e integración con `WebApplicationFactory<Program>` sobre EF Core InMemory
 (`Infra/EquisignerApiFactory`): catálogos, búsqueda de solicitudes con filtros, listado paginado de lotes, errores, Swagger, rutas y CORS. `tests/Equisigner.Tests/Gestion` cubre Gestión: validadores y reglas (`GestionReglasPruebas`), todos los endpoints `/Gestion/*` con verificación de método, ruta, envoltura y forma JSON (`GestionFachadaApiPruebas`) y un test de contrato que comprueba los 25 endpoints de `CONTRATO_API.md` del frontend (`ContratoGestionPruebas`).
 InMemory no valida índices filtrados, restricciones CHECK ni SQL específico de SQL Server.

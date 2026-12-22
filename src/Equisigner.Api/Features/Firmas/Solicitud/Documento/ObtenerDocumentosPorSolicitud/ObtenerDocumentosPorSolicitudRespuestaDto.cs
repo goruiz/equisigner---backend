@@ -1,6 +1,6 @@
 namespace Equisigner.Features.Firmas.Solicitud.Documento.ObtenerDocumentosPorSolicitud;
 
-/// <summary>Representa un documento (metadatos, sin el binario) asociado a una Solicitud, equivalente al legacy "Gestion/Documento/Descargar".</summary>
+/// <summary>Representa un documento (metadatos, sin el binario) asociado a una Solicitud.</summary>
 public class ObtenerDocumentosPorSolicitudRespuestaDto
 {
     public required Guid Id { get; set; }

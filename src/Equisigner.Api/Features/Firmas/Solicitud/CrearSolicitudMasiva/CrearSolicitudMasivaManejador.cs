@@ -13,8 +13,7 @@ using Equisigner.Core.Utilitarios;
 namespace Equisigner.Features.Firmas.Solicitud.CrearSolicitudMasiva;
 
 /// <summary>
-/// Equivalente al legacy <c>SolicitudDetalle.GenerarMasivo</c> / <c>SolicitudDetalle.Generar</c>
-/// (Modelos/SolicitudDetalle.cs): cada elemento del lote se persiste como un registro de
+/// Cada elemento del lote se persiste como un registro de
 /// SolicitudDetalle (con sus documentos asociados por SolicitudDetalleId), sin abortar el lote
 /// completo ante el fallo de un elemento.
 /// </summary>
@@ -32,17 +31,17 @@ public class CrearSolicitudMasivaManejador(
     private const string IdentificadorCredencialFirmaSimpleMasivo = "EQUISIGNERFIRMASIMPLEMASIVO";
     private const string IdentificadorPlantillaNotificantes = "PLANTILLACORREOELECTRONICONOTIFICANTES";
 
-    public async Task<CrearSolicitudMasivaRespuestaDto> EjecutarAsync(CrearSolicitudMasivaSolicitudDto solicitud)
+    public async Task<ResultadoMasivoDto<CrearSolicitudMasivaDetalleRespuestaDto>> EjecutarAsync(IEnumerable<CrearSolicitudMasivaItemSolicitudDto> items)
     {
         using var semaforo = new SemaphoreSlim(MaxConcurrencia);
 
-        var tareas = solicitud.Solicitudes.Select(async item =>
+        var tareas = items.Select(async item =>
         {
             await semaforo.WaitAsync();
             try
             {
                 var respuesta = await CrearDetalleAsync(item);
-                return new CrearSolicitudMasivaItemResultadoDto
+                return new ResultadoMasivoItemDto<CrearSolicitudMasivaDetalleRespuestaDto>
                 {
                     Identificacion = item.Identificacion,
                     Exitoso = true,
@@ -52,7 +51,7 @@ public class CrearSolicitudMasivaManejador(
             }
             catch (Exception ex)
             {
-                return new CrearSolicitudMasivaItemResultadoDto
+                return new ResultadoMasivoItemDto<CrearSolicitudMasivaDetalleRespuestaDto>
                 {
                     Identificacion = item.Identificacion,
                     Exitoso = false,
@@ -65,14 +64,7 @@ public class CrearSolicitudMasivaManejador(
             }
         });
 
-        var resultados = (await Task.WhenAll(tareas)).ToList();
-
-        return new CrearSolicitudMasivaRespuestaDto
-        {
-            Exitosos = resultados.Count(r => r.Exitoso),
-            Fallidos = resultados.Count(r => !r.Exitoso),
-            Resultados = resultados
-        };
+        return ResultadoMasivoDto<CrearSolicitudMasivaDetalleRespuestaDto>.Desde((await Task.WhenAll(tareas)).ToList());
     }
 
     private async Task<CrearSolicitudMasivaDetalleRespuestaDto> CrearDetalleAsync(CrearSolicitudMasivaItemSolicitudDto item)
@@ -102,22 +94,14 @@ public class CrearSolicitudMasivaManejador(
 
         await using var dbContext = await fabricaContexto.CrearDbContextEquisignerAsync();
 
-        var entidad = await (item.EntidadGuid.HasValue
-                ? dbContext.EntidadesFirma.FirstOrDefaultAsync(e => e.Id == item.EntidadGuid.Value)
-                : dbContext.EntidadesFirma.FirstOrDefaultAsync(e => e.IdLegacy == item.Entidad))
-            ?? throw new ReglaNegocioException("No se encontro la entidad de firma especificada.");
+        var entidad = await dbContext.EntidadesFirma.FirstOrDefaultAsync(e => e.Id == item.EntidadId)
+            ?? throw new NotFoundAppException("No se encontro la entidad de firma especificada.");
 
         if (item.SolicitudId.HasValue
             && !await dbContext.Solicitudes.AnyAsync(s => s.Id == item.SolicitudId.Value))
             throw new NotFoundAppException("No se encontro la solicitud padre especificada.");
 
-        var estadoGuardadoId = await dbContext.Estados
-            .Where(e => e.IdLegacy == ConstantesLegacy.Estados.Guardado)
-            .Select(e => e.Id)
-            .FirstOrDefaultAsync();
-
-        if (estadoGuardadoId == Guid.Empty)
-            throw new NotFoundAppException("Estado 'Guardado' no encontrado en la correlacion de estados.");
+        var estadoGuardadoId = await dbContext.ObtenerEstadoIdAsync(CodigosCatalogo.Estados.Guardado);
 
         var credencial = await catalogoCredencialesQueryService.BuscarPorIdentificadorAsync(IdentificadorCredencialFirmaSimpleMasivo)
             ?? throw new NotFoundAppException($"No se encontro la credencial '{IdentificadorCredencialFirmaSimpleMasivo}'.");
@@ -158,7 +142,7 @@ public class CrearSolicitudMasivaManejador(
             foreach (var archivoOriginal in item.Archivo)
             {
                 contador++;
-                // Legacy GenerarMasivo: la pagina en blanco (para estampar las firmas) solo se agrega al primer documento.
+                // La pagina en blanco (para estampar las firmas) solo se agrega al primer documento.
                 var archivo = contador == 1 ? AgregarPaginaEnBlanco(archivoOriginal) : archivoOriginal;
                 var documento = new DocumentoEntidad
                 {
@@ -177,7 +161,7 @@ public class CrearSolicitudMasivaManejador(
             await dbContext.SaveChangesAsync();
             await transaccion.CommitAsync();
 
-            // Equivalente a "if (EnvioLink.Equals(1) && Orden.Equals(1))" del legacy.
+            // Solo se notifica al primer firmante del lote.
             if (item.EnvioLink == 1 && item.Orden == 1)
                 await NotificarAsync(detalle, entidad.Id);
 
@@ -186,7 +170,6 @@ public class CrearSolicitudMasivaManejador(
                 Id = detalle.Id,
                 SolicitudId = detalle.SolicitudId,
                 EstadoId = detalle.EstadoId,
-                IdDependiente = detalle.IdDependiente,
                 Identificacion = detalle.Identificacion,
                 Celular = detalle.Celular,
                 Email = detalle.Email,

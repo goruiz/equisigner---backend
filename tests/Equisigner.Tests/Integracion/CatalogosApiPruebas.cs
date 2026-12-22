@@ -32,9 +32,9 @@ public sealed class CatalogosApiPruebas : IDisposable
         await using (var db = await fabrica.Fabrica.CrearDbContextEquisignerAsync())
         {
             db.Estados.AddRange(
-                new EstadoEntidad { Id = Guid.NewGuid(), Descripcion = "Enviado", Activo = true },
-                new EstadoEntidad { Id = Guid.NewGuid(), Descripcion = "Firmado", Activo = false },
-                new EstadoEntidad { Id = Guid.NewGuid(), Descripcion = "Borrado", EsEliminado = true });
+                new EstadoEntidad { Id = Guid.NewGuid(), Codigo = "ENVIADO", Descripcion = "Enviado", Activo = true },
+                new EstadoEntidad { Id = Guid.NewGuid(), Codigo = "FIRMADO", Descripcion = "Firmado", Activo = false },
+                new EstadoEntidad { Id = Guid.NewGuid(), Codigo = "BORRADO", Descripcion = "Borrado", EsEliminado = true });
             await db.SaveChangesAsync();
         }
 
@@ -56,8 +56,8 @@ public sealed class CatalogosApiPruebas : IDisposable
         await using (var db = await fabrica.Fabrica.CrearDbContextEquisignerAsync())
         {
             db.Tipos.AddRange(
-                new TipoEntidad { Id = Guid.NewGuid(), Descripcion = "TipoVisible" },
-                new TipoEntidad { Id = Guid.NewGuid(), Descripcion = "TipoOculto", EsEliminado = true });
+                new TipoEntidad { Id = Guid.NewGuid(), Codigo = "TIPOVISIBLE", Descripcion = "TipoVisible" },
+                new TipoEntidad { Id = Guid.NewGuid(), Codigo = "TIPOOCULTO", Descripcion = "TipoOculto", EsEliminado = true });
             await db.SaveChangesAsync();
         }
 

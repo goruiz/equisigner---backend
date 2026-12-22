@@ -8,7 +8,7 @@ using Equisigner.Core.Utilitarios;
 namespace Equisigner.Features.Firmas.UsuarioPortal.Usuario.VerificarUsuarioPortal;
 
 /// <summary>
-/// Equivalente al legacy <c>Usuario.Verificar</c> (Modelos/Usuario.cs): busca el usuario del
+/// Busca el usuario del
 /// portal por email; si no existe lo crea y le asigna el menu por defecto "SolicitudDetalle".
 /// Retorna los menus asignados ordenados por <c>Orden</c>.
 /// </summary>

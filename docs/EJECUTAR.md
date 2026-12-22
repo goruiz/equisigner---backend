@@ -1,15 +1,14 @@
 # Cómo ejecutar el backend
 
 ## Requisitos
-- .NET SDK 11
+- .NET SDK 10
 - SQL Server LocalDB (incluido con Visual Studio). La conexión de desarrollo apunta a `(localdb)\MSSQLLocalDB`.
 
 ## Comandos
 
-Desde PowerShell, en la raíz del backend:
+Desde PowerShell, en la raíz del repositorio del backend:
 
 ```powershell
-cd "C:\Users\Oswaldo\Documents\Proyectos\Equisigner - Seneca\equisigner - Backend"
 dotnet dev-certs https --trust
 dotnet run --project src/Equisigner.Api --launch-profile https
 ```

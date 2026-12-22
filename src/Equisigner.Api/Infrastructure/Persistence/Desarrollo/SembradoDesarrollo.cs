@@ -78,7 +78,7 @@ public static class SembradoDesarrollo
     public static async Task SembrarAsync(BddEquisignerContext db, IAlmacenDocumentos almacen, string emailAdministrador, ILogger logger = null)
     {
         await SembrarPermisosYAdministradorAsync(db, emailAdministrador);
-        await SembrarCatalogosAsync(db);
+        await SembrarEntidadesEjemploAsync(db);
         await SembrarSolicitudesAsync(db, almacen);
         logger?.LogInformation("Datos de desarrollo sembrados (administrador {Email}).", emailAdministrador);
     }
@@ -88,8 +88,8 @@ public static class SembradoDesarrollo
         // Los permisos del catálogo vienen de la migración (HasData); con proveedores sin migraciones se aseguran aquí.
         foreach (var (id, descripcion) in new[]
                  {
-                     (ConstantesLegacy.PermisosDeVisualizacion.Normal, PermisoVisualizacion.DescripcionVisualizador),
-                     (ConstantesLegacy.PermisosDeVisualizacion.Administrador, PermisoVisualizacion.DescripcionAdministrador)
+                     (ConstantesNegocio.PermisosDeVisualizacion.Normal, PermisoVisualizacion.DescripcionVisualizador),
+                     (ConstantesNegocio.PermisosDeVisualizacion.Administrador, PermisoVisualizacion.DescripcionAdministrador)
                  })
         {
             if (!await db.PermisosVisualizacion.AnyAsync(p => p.Id == id))
@@ -105,7 +105,7 @@ public static class SembradoDesarrollo
                 Nombres = "Administrador",
                 Apellidos = "Desarrollo",
                 Email = email.Trim(),
-                PermisoVisualizacionId = ConstantesLegacy.PermisosDeVisualizacion.Administrador,
+                PermisoVisualizacionId = ConstantesNegocio.PermisosDeVisualizacion.Administrador,
                 EstaActivo = true,
                 FechaCreacion = FechaEcuador.Ahora
             });
@@ -113,42 +113,7 @@ public static class SembradoDesarrollo
         }
     }
 
-    private static async Task SembrarCatalogosAsync(BddEquisignerContext db)
-    {
-        await SembrarCatalogosBaseAsync(db);
-        await SembrarEntidadesEjemploAsync(db);
-    }
-
-    /// <summary>Estados y tipos imprescindibles para crear, firmar y rechazar solicitudes. Idempotente.</summary>
-    internal static async Task SembrarCatalogosBaseAsync(BddEquisignerContext db)
-    {
-        var ahora = FechaEcuador.Ahora;
-
-        foreach (var (idLegacy, descripcion) in new (long, string)[]
-                 {
-                     (ConstantesLegacy.Estados.Guardado, "Guardado"),
-                     (ConstantesLegacy.Estados.Cancelado, "Cancelado"),
-                     (ConstantesLegacy.Estados.Rechazado, "Rechazado"),
-                     (ConstantesLegacy.Estados.Firmado, "Firmado"),
-                     (ConstantesLegacy.Estados.Enviado, "Enviado")
-                 })
-        {
-            if (!await db.Estados.AnyAsync(e => e.IdLegacy == idLegacy))
-                db.Estados.Add(new EstadoEntidad { Id = Guid.NewGuid(), IdLegacy = idLegacy, Descripcion = descripcion, FechaCreacion = ahora });
-        }
-
-        foreach (var (idLegacy, descripcion) in new (long, string)[]
-                 {
-                     (ConstantesLegacy.Tipo.Maestra, "Maestra"),
-                     (ConstantesLegacy.Tipo.Normal, "Normal")
-                 })
-        {
-            if (!await db.Tipos.AnyAsync(t => t.IdLegacy == idLegacy))
-                db.Tipos.Add(new TipoEntidad { Id = Guid.NewGuid(), IdLegacy = idLegacy, Descripcion = descripcion, FechaCreacion = ahora });
-        }
-        await db.SaveChangesAsync();
-    }
-
+    /// <summary>Aplicación y entidades de ejemplo (solo desarrollo).</summary>
     private static async Task SembrarEntidadesEjemploAsync(BddEquisignerContext db)
     {
         var ahora = FechaEcuador.Ahora;
@@ -159,18 +124,18 @@ public static class SembradoDesarrollo
             db.Aplicaciones.Add(aplicacion);
         }
 
-        foreach (var (idLegacy, descripcion) in new (long, string)[]
+        foreach (var (codigo, descripcion) in new[]
                  {
-                     (ConstantesLegacy.Entidad.FormularioClientes, "Formulario de clientes"),
-                     (ConstantesLegacy.Entidad.Fianzas, "Fianzas"),
-                     (ConstantesLegacy.Entidad.Poliza, "Póliza")
+                     (CodigosCatalogo.Entidades.FormularioClientes, "Formulario de clientes"),
+                     (CodigosCatalogo.Entidades.Fianzas, "Fianzas"),
+                     (CodigosCatalogo.Entidades.Poliza, "Póliza")
                  })
         {
-            if (!await db.EntidadesFirma.AnyAsync(e => e.IdLegacy == idLegacy))
+            if (!await db.EntidadesFirma.AnyAsync(e => e.Codigo == codigo))
             {
                 db.EntidadesFirma.Add(new EntidadFirmaEntidad
                 {
-                    Id = Guid.NewGuid(), AplicacionId = aplicacion.Id, IdLegacy = idLegacy, Descripcion = descripcion,
+                    Id = Guid.NewGuid(), AplicacionId = aplicacion.Id, Codigo = codigo, Descripcion = descripcion,
                     MesesVigencia = 12, FechaCreacion = ahora
                 });
             }
@@ -181,20 +146,20 @@ public static class SembradoDesarrollo
 
     private static async Task SembrarSolicitudesAsync(BddEquisignerContext db, IAlmacenDocumentos almacen)
     {
-        // Solo si no hay ninguna solicitud: no se mezclan datos de muestra con datos reales o migrados.
+        // Solo si no hay ninguna solicitud: no se mezclan datos de muestra con datos reales.
         if (await db.Solicitudes.AnyAsync())
             return;
 
-        var estados = await db.Estados.Where(e => e.IdLegacy != null).ToDictionaryAsync(e => e.IdLegacy.Value);
-        var entidades = await db.EntidadesFirma.Where(e => e.IdLegacy != null).OrderBy(e => e.IdLegacy).ToListAsync();
-        var tipos = await db.Tipos.Where(t => t.IdLegacy != null).ToDictionaryAsync(t => t.IdLegacy.Value);
+        var estados = await db.Estados.ToDictionaryAsync(e => e.Codigo);
+        var entidades = await db.EntidadesFirma.Where(e => e.Codigo != null).OrderBy(e => e.Codigo).ToListAsync();
+        var tipoNormalId = await db.ObtenerTipoIdAsync(CodigosCatalogo.Tipos.Normal);
         if (estados.Count == 0 || entidades.Count == 0)
             return;
 
         var estadosCiclo = new[]
         {
-            ConstantesLegacy.Estados.Enviado, ConstantesLegacy.Estados.Firmado,
-            ConstantesLegacy.Estados.Rechazado, ConstantesLegacy.Estados.Guardado
+            CodigosCatalogo.Estados.Enviado, CodigosCatalogo.Estados.Firmado,
+            CodigosCatalogo.Estados.Rechazado, CodigosCatalogo.Estados.Guardado
         }.Where(estados.ContainsKey).ToArray();
         var ahora = FechaEcuador.Ahora;
 
@@ -209,7 +174,7 @@ public static class SembradoDesarrollo
                 IdDependiente = Guid.NewGuid(),
                 EstadoId = estado.Id,
                 EntidadId = entidad.Id,
-                TipoId = tipos.TryGetValue(ConstantesLegacy.Tipo.Normal, out var tipo) ? tipo.Id : null,
+                TipoId = tipoNormalId,
                 Usuario = "demo",
                 Codigo = $"SOL-DEMO-{i + 1:000}",
                 Identificacion = $"09{i + 1:00}000000",

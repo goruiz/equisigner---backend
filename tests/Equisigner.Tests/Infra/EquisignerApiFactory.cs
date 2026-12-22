@@ -7,7 +7,6 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using System.Data;
 
 namespace Equisigner.Tests.Infra;
 
@@ -22,6 +21,10 @@ public sealed class EquisignerApiFactory : WebApplicationFactory<Program>
 
     /// <summary>Fábrica de contextos InMemory compartida por la API y por la propia prueba para preparar datos.</summary>
     public IFabricaContextoBaseDatos Fabrica => new FabricaInMemory(nombreBase);
+
+    /// <summary>Almacén de documentos real de la API (apunta al directorio temporal de la prueba).</summary>
+    public Equisigner.Infrastructure.AlmacenDocumentos.IAlmacenDocumentos Almacen =>
+        Services.GetRequiredService<Equisigner.Infrastructure.AlmacenDocumentos.IAlmacenDocumentos>();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -60,9 +63,6 @@ public sealed class FabricaInMemory(string nombreBase) : IFabricaContextoBaseDat
 {
     public Task<BddEquisignerContext> CrearDbContextEquisignerAsync() =>
         Task.FromResult<BddEquisignerContext>(new ContextoInMemory(nombreBase));
-
-    public Task<IDbConnection> CrearConexionSqlAsync() =>
-        throw new InvalidOperationException("Acceso ADO.NET no disponible en pruebas.");
 }
 
 /// <summary>Contexto de Equisigner sobre EF Core InMemory.</summary>

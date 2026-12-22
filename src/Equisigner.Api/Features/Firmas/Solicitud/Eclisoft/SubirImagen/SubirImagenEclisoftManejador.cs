@@ -7,7 +7,7 @@ using Equisigner.Core.Utilitarios;
 namespace Equisigner.Features.Firmas.Solicitud.Eclisoft.SubirImagen;
 
 /// <summary>
-/// Equivalente al legacy <c>Firma.SubirImagen</c> (Modelos/Firma.cs): genera el QR local a partir
+/// Genera el QR local a partir
 /// del signuuid y lo sube a la solicitud ECLISOFT, expuesto como paso individual.
 /// </summary>
 public class SubirImagenEclisoftManejador(

@@ -5,10 +5,9 @@ using Equisigner.Core.Dominio;
 namespace Equisigner.Features.Firmas.Certificado;
 
 /// <summary>
-/// Certificado digital utilizado para firmar documentos, migrado desde el sistema legacy
-/// Equisigner. NOTA: por decisión del equipo, <see cref="Clave"/> (contraseña del certificado)
-/// y <see cref="Archivo"/> (binario del certificado, ej. .pfx) se replican tal cual el legacy
-/// (texto plano / binario sin cifrar), mismo criterio temporal aplicado a
+/// Certificado digital utilizado para firmar documentos. NOTA: por decisión del equipo, <see cref="Clave"/>
+/// (contraseña del certificado) y <see cref="Archivo"/> (binario del certificado, ej. .pfx) se guardan
+/// sin cifrar, mismo criterio temporal aplicado a
 /// <see cref="CatalogoCredenciales.CatalogoCredencialEntidad"/>; evaluar cifrado (Azure Key
 /// Vault / Data Protection API) en una fase posterior.
 /// </summary>

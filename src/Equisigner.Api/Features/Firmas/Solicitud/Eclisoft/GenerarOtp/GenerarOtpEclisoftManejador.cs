@@ -6,8 +6,7 @@ using Equisigner.Core.Excepciones;
 namespace Equisigner.Features.Firmas.Solicitud.Eclisoft.GenerarOtp;
 
 /// <summary>
-/// Equivalente al legacy <c>Firma.GenerarOTP</c> (Modelos/Firma.cs), expuesto como paso
-/// individual para que el front solicite el OTP a ECLISOFT por separado.
+/// Paso individual para que el front solicite el OTP a ECLISOFT por separado.
 /// </summary>
 public class GenerarOtpEclisoftManejador(
     IEclisoftClient eclisoftClient,

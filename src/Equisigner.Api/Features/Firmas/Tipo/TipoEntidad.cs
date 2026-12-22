@@ -1,31 +1,29 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using Microsoft.EntityFrameworkCore;
 using Equisigner.Core.Dominio;
 
 namespace Equisigner.Features.Firmas.Tipo;
 
 /// <summary>
-/// Catalogo de tipos migrado desde el sistema legacy Equisigner (tabla original "Tipo",
-/// referenciada por "Solicitud"). Solo lectura desde la API (no se exponen operaciones de
-/// Crear/Editar/Eliminar); se mantiene sincronizado via el motor ETL de
-/// <see cref="EtlMigracionDatos"/>.
+/// Catálogo de tipos de solicitud (maestra o normal). Se identifica de forma estable por su
+/// <see cref="Codigo"/> (ver <c>CodigosCatalogo.Tipos</c>). Solo lectura desde la API.
 /// </summary>
 [Table("Tipo", Schema = "Equisigner")]
+[Index(nameof(Codigo), IsUnique = true)]
 public class TipoEntidad : ISoftDelete, IAuditable
 {
     [Key]
     public Guid Id { get; set; }
 
+    /// <summary>Código estable e inmutable del tipo (p. ej. <c>NORMAL</c>).</summary>
+    [Required, MaxLength(50)]
+    public required string Codigo { get; set; }
+
     [MaxLength(200)]
     public required string Descripcion { get; set; }
 
     public bool Activo { get; set; } = true;
-
-    /// <summary>
-    /// Identificador legacy (tabla Tipo del sistema Equisigner original). Reemplaza a la
-    /// tabla de correlacion TipoCorrelacionId; nulo para registros creados directamente en destino.
-    /// </summary>
-    public long? IdLegacy { get; set; }
 
     // Auditoria (IAuditable)
     public DateTime FechaCreacion { get; set; }

@@ -1,5 +1,3 @@
-using System.Data;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace Equisigner.Infrastructure.Persistence;
@@ -13,6 +11,10 @@ public class FabricaContextoBaseDatos(IConfiguration configuracion) : IFabricaCo
     /// <summary>Nombre de la cadena de conexión principal en <c>ConnectionStrings</c>.</summary>
     public const string NombreCadenaConexion = "WebApiDatabase";
 
+    /// <summary>Opciones de SQL Server comunes: la tabla de historial de migraciones vive en el mismo esquema que el resto (<c>Equisigner</c>), no en <c>dbo</c>.</summary>
+    public static void ConfigurarSqlServer(Microsoft.EntityFrameworkCore.Infrastructure.SqlServerDbContextOptionsBuilder opciones) =>
+        opciones.MigrationsHistoryTable("__EFMigrationsHistory", "Equisigner");
+
     private string ObtenerCadenaConexion() =>
         configuracion.GetConnectionString(NombreCadenaConexion)
         ?? throw new InvalidOperationException(
@@ -22,17 +24,9 @@ public class FabricaContextoBaseDatos(IConfiguration configuracion) : IFabricaCo
     public Task<BddEquisignerContext> CrearDbContextEquisignerAsync()
     {
         var opciones = new DbContextOptionsBuilder<BddEquisignerContext>()
-            .UseSqlServer(ObtenerCadenaConexion())
+            .UseSqlServer(ObtenerCadenaConexion(), ConfigurarSqlServer)
             .Options;
 
         return Task.FromResult(new BddEquisignerContext(opciones));
-    }
-
-    /// <inheritdoc/>
-    public async Task<IDbConnection> CrearConexionSqlAsync()
-    {
-        var conexion = new SqlConnection(ObtenerCadenaConexion());
-        await conexion.OpenAsync();
-        return conexion;
     }
 }

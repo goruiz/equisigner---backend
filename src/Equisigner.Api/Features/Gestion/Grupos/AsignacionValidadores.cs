@@ -7,7 +7,7 @@ public class GrupoEntidadValidador : AbstractValidator<GrupoEntidadSolicitudDto>
     public GrupoEntidadValidador()
     {
         RuleFor(x => x.GrupoId).GreaterThan(0).WithMessage("El campo grupoId es obligatorio.");
-        RuleFor(x => x.EntidadId).GreaterThan(0).WithMessage("El campo entidadId es obligatorio.");
+        RuleFor(x => x.EntidadId).NotEmpty().WithMessage("El campo entidadId es obligatorio.");
     }
 }
 

@@ -1,8 +1,7 @@
 namespace Equisigner.Features.Firmas.Solicitud.Documento.SubirDocumentoGestorDocumental.Infraestructura;
 
 /// <summary>
-/// Equivalente a <c>Entidades.CRM.DatosPoliza</c> del legacy (respuesta de
-/// <c>IConexionExterna.ConsultarDatosPoliza</c>).
+/// Datos de la poliza devueltos por el CRM (consulta de poliza).
 /// </summary>
 public class DatosPolizaDto
 {

@@ -13,7 +13,7 @@ public class AnularSolicitudValidador : AbstractValidator<AnularSolicitudSolicit
             .WithMessage("El campo Identificacion no puede superar 20 caracteres.");
 
         RuleFor(x => x.EntidadId)
-            .GreaterThan(0)
+            .NotEmpty()
             .WithMessage("El campo EntidadId es obligatorio.");
     }
 }

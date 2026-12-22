@@ -6,7 +6,6 @@ public class CrearSolicitudMasivaDetalleRespuestaDto
     public Guid Id { get; set; }
     public Guid? SolicitudId { get; set; }
     public Guid? EstadoId { get; set; }
-    public Guid IdDependiente { get; set; }
     public string? Identificacion { get; set; }
     public string? Celular { get; set; }
     public string? Email { get; set; }

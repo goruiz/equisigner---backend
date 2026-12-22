@@ -6,14 +6,13 @@ using Equisigner.Core.Dominio;
 namespace Equisigner.Features.Firmas.Entidad;
 
 /// <summary>
-/// Entidad (tipo de documento/proceso de firma) migrada desde el sistema legacy Equisigner
-/// (tabla original "Entidad"). Define el comportamiento de firma para una Aplicacion: clase,
+/// Entidad (tipo de documento/proceso de firma) de firma. Define el comportamiento de firma para una Aplicacion: clase,
 /// subclase, meses de vigencia, uso de OTP, posicion de firma y textos de notificacion.
-/// Solo lectura desde la API; se mantiene sincronizado via el motor ETL de
-/// <see cref="EtlMigracionDatos"/>.
+/// Solo lectura desde la API.
 /// </summary>
 [Table("Entidad", Schema = "Equisigner")]
 [Index(nameof(AplicacionId))]
+[Index(nameof(Codigo), IsUnique = true)]
 public class EntidadFirmaEntidad : ISoftDelete, IAuditable
 {
     [Key]
@@ -23,11 +22,12 @@ public class EntidadFirmaEntidad : ISoftDelete, IAuditable
     public Guid AplicacionId { get; set; }
     public Aplicacion.AplicacionEntidad? Aplicacion { get; set; }
 
-    /// <summary>
-    /// Identificador legacy (tabla Entidad del sistema Equisigner original). Reemplaza a la
-    /// tabla de correlacion EntidadCorrelacionId; nulo para registros creados directamente en destino.
-    /// </summary>
-    public long? IdLegacy { get; set; }
+    /// <summary>Código estable de la entidad para las que tienen reglas de negocio propias (ver <c>CodigosCatalogo.Entidades</c>); nulo en las demás.</summary>
+    [MaxLength(50)]
+    public string? Codigo { get; set; }
+
+    /// <summary>Código con el que los sistemas externos (CRM) identifican a la entidad; nulo si no se integra.</summary>
+    public long? CodigoIntegracion { get; set; }
 
     [MaxLength(250)]
     public string? Descripcion { get; set; }

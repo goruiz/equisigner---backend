@@ -10,10 +10,9 @@ using Equisigner.Core.Utilitarios;
 namespace Equisigner.Features.Firmas.Solicitud.CrearSolicitudMaestra;
 
 /// <summary>
-/// Equivalente al legacy <c>Solicitud.GenerarMaestra(ViewModels.GenerarFirma)</c>
-/// (Modelos/Solicitud.cs): genera una solicitud "maestra" con estado "Guardado" y
+/// Genera una solicitud "maestra" con estado "Guardado" y
 /// TipoId = Maestra. A diferencia de la creacion estandar, la Identificacion se autogenera
-/// (prefijo SOL-M- + conteo, max. 20 caracteres) y la solicitud queda auto-referenciada
+/// (prefijo SOL-M- + parte del Id, max. 20 caracteres) y la solicitud queda auto-referenciada
 /// (IdDependiente = Id propio).
 /// </summary>
 public class CrearSolicitudMaestraManejador(
@@ -30,26 +29,11 @@ public class CrearSolicitudMaestraManejador(
 
         await using var dbContext = await fabricaContexto.CrearDbContextEquisignerAsync();
 
-        var entidad = (solicitud.EntidadGuid.HasValue
-                ? await dbContext.EntidadesFirma.FirstOrDefaultAsync(e => e.Id == solicitud.EntidadGuid.Value)
-                : await dbContext.EntidadesFirma.FirstOrDefaultAsync(e => e.IdLegacy == solicitud.EntidadId))
-            ?? throw new ReglaNegocioException("No se encontro la entidad de firma especificada.");
+        var entidad = await dbContext.EntidadesFirma.FirstOrDefaultAsync(e => e.Id == solicitud.EntidadId)
+            ?? throw new NotFoundAppException("No se encontro la entidad de firma especificada.");
 
-        var estadoGuardadoId = await dbContext.Estados
-            .Where(e => e.IdLegacy == ConstantesLegacy.Estados.Guardado)
-            .Select(e => e.Id)
-            .FirstOrDefaultAsync();
-
-        if (estadoGuardadoId == Guid.Empty)
-            throw new NotFoundAppException("Estado 'Guardado' no encontrado en la correlacion de estados.");
-
-        var tipoMaestraId = await dbContext.Tipos
-            .Where(t => t.IdLegacy == ConstantesLegacy.Tipo.Maestra)
-            .Select(t => t.Id)
-            .FirstOrDefaultAsync();
-
-        if (tipoMaestraId == Guid.Empty)
-            throw new NotFoundAppException("Tipo 'Maestra' no encontrado en la correlacion de tipos.");
+        var estadoGuardadoId = await dbContext.ObtenerEstadoIdAsync(CodigosCatalogo.Estados.Guardado);
+        var tipoMaestraId = await dbContext.ObtenerTipoIdAsync(CodigosCatalogo.Tipos.Maestra);
 
         var credencialFirmaSimple = await catalogoCredencialesQueryService.BuscarPorIdentificadorAsync("EQUISIGNERFIRMASIMPLE")
             ?? throw new NotFoundAppException("No se encontro la credencial 'EQUISIGNERFIRMASIMPLE'.");
@@ -61,8 +45,8 @@ public class CrearSolicitudMaestraManejador(
         {
             var fechaIngreso = FechaEcuador.Ahora;
             var nuevoId = Guid.NewGuid();
-            var totalSolicitudes = await dbContext.Solicitudes.CountAsync();
-            var identificacionAutogenerada = $"{ConstantesLegacy.Parametros.Solicitud}{totalSolicitudes + 1}";
+            // 6 caracteres de prefijo + 14 del Guid = 20 (maximo de Identificacion); sin contar filas, para evitar colisiones concurrentes.
+            var identificacionAutogenerada = $"{ConstantesNegocio.Parametros.PrefijoSolicitudMaestra}{nuevoId.ToString("N")[..14].ToUpperInvariant()}";
 
             var nuevaSolicitud = new SolicitudEntidad
             {
@@ -91,7 +75,7 @@ public class CrearSolicitudMaestraManejador(
 
             var fecha = fechaIngreso.ToString("yyyyMMddhhmmss");
             var contador = 0;
-            foreach (var archivo in solicitud.Archivos)
+            foreach (var archivo in solicitud.Archivo)
             {
                 contador++;
                 var documento = new DocumentoEntidad
@@ -103,40 +87,14 @@ public class CrearSolicitudMaestraManejador(
                     Tipo = "application/pdf",
                     FechaCreacion = fechaIngreso
                 };
-                rutasEscritas.Add(await Equisigner.Infrastructure.AlmacenDocumentos.DocumentoAlmacenExtensiones.GuardarContenidoAsync(documento, almacenDocumentos, nuevaSolicitud.Id, archivo.Base64));
+                rutasEscritas.Add(await Equisigner.Infrastructure.AlmacenDocumentos.DocumentoAlmacenExtensiones.GuardarContenidoAsync(documento, almacenDocumentos, nuevaSolicitud.Id, archivo));
                 dbContext.Documentos.Add(documento);
             }
 
             await dbContext.SaveChangesAsync();
             await transaccion.CommitAsync();
 
-            return new CrearSolicitudRespuestaDto
-            {
-                Id = nuevaSolicitud.Id,
-                EstadoId = nuevaSolicitud.EstadoId,
-                EntidadId = nuevaSolicitud.EntidadId,
-                SubEntidadId = nuevaSolicitud.SubEntidadId,
-                TipoId = nuevaSolicitud.TipoId,
-                Usuario = nuevaSolicitud.Usuario,
-                IdDependiente = nuevaSolicitud.IdDependiente,
-                Codigo = nuevaSolicitud.Codigo,
-                Identificacion = nuevaSolicitud.Identificacion,
-                Celular = nuevaSolicitud.Celular,
-                Email = nuevaSolicitud.Email,
-                FechaIngreso = nuevaSolicitud.FechaIngreso,
-                FechaVigencia = nuevaSolicitud.FechaVigencia,
-                IngresoGestorDocumental = nuevaSolicitud.IngresoGestorDocumental,
-                DescripcionIngresoGestorDocumental = nuevaSolicitud.DescripcionIngresoGestorDocumental,
-                SignUuid = nuevaSolicitud.SignUuid,
-                DocId = nuevaSolicitud.DocId,
-                UrlFirma = nuevaSolicitud.UrlFirma,
-                MotivoRechazo = nuevaSolicitud.MotivoRechazo,
-                SolicitudValida = nuevaSolicitud.SolicitudValida,
-                EmailNotificantes = nuevaSolicitud.EmailNotificantes,
-                Pagina = nuevaSolicitud.Pagina,
-                FirmarP12 = nuevaSolicitud.FirmarP12,
-                FirmanteFirmarP12 = nuevaSolicitud.FirmanteFirmarP12
-            };
+            return CrearSolicitudRespuestaDto.Desde(nuevaSolicitud);
         }
         catch (Exception)
         {

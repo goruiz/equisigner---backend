@@ -11,19 +11,12 @@ using System.Net.Http.Json;
 namespace Equisigner.Features.Firmas.Redireccion.EnviarRedireccionCrm;
 
 /// <summary>
-/// Equivalente al legacy <c>ConexionExterna.Guardar</c> (Modelos/ConexionExterna.cs): despacha
-/// el evento de estado de una Solicitud hacia los sub-sistemas CRM externos configurados en
-/// <c>Aplicacion.Metodos</c> (lista separada por coma):
-/// "1" = Formulario UAF, "2" = Documentos Electronicos, "3" = Polizas Electronicas,
-/// "5" = Autorizacion de Debito.
+/// Despacha el evento de estado de una solicitud hacia los sistemas CRM externos configurados en
+/// <c>Aplicacion.Metodos</c> (lista separada por coma): "1" = Formulario UAF, "2" = Documentos Electronicos,
+/// "3" = Polizas Electronicas, "5" = Autorizacion de Debito.
 ///
-/// NOTA DE ALCANCE: el metodo "4" (NotificarGarantes, via Azure Service Bus) y
-/// "EjecutarFiniquito" del legacy NO forman parte de <c>Aplicacion.Metodos</c> y no se migran
-/// en este manejador; se abordaran en una iteracion futura junto a sus disparadores especificos.
-///
-/// Se ejecuta en modo best-effort: cualquier fallo en un sub-sistema se registra en el log pero
-/// nunca interrumpe el flujo principal de la solicitud, igual que el legacy (try/catch por
-/// sub-sistema con registro en Logs).
+/// Se ejecuta en modo best-effort: cualquier fallo en un sistema se registra en el log pero nunca interrumpe
+/// el flujo principal de la solicitud.
 /// </summary>
 public class EnviarRedireccionCrmManejador(
     ICatalogoCredencialesQueryService catalogoCredencialesQueryService,
@@ -40,60 +33,65 @@ public class EnviarRedireccionCrmManejador(
     private const string IdentificadorPolizasElectronicas = "INSERTARESTADOPOLIZA";
     private const string IdentificadorAutorizacionDebito = "INSERTARESTADOFORMULARIODEBITO";
 
+    private static readonly IReadOnlyDictionary<string, long> CodigosEstadoCrm = new Dictionary<string, long>
+    {
+        [CodigosCatalogo.Estados.Guardado] = 1,
+        [CodigosCatalogo.Estados.Cancelado] = 2,
+        [CodigosCatalogo.Estados.Fallido] = 4,
+        [CodigosCatalogo.Estados.Rechazado] = 5,
+        [CodigosCatalogo.Estados.Firmado] = 6,
+        [CodigosCatalogo.Estados.Enviado] = 8,
+        [CodigosCatalogo.Estados.Reprocesar] = 14,
+        [CodigosCatalogo.Estados.ReprocesadoExitoso] = 15,
+        [CodigosCatalogo.Estados.ReprocesadoFallido] = 16,
+        [CodigosCatalogo.Estados.ReprocesadoEnviado] = 17,
+        [CodigosCatalogo.Estados.ReprocesarFinanzas] = 18,
+        [CodigosCatalogo.Estados.ReprocesarFinanzasExitoso] = 19
+    };
+
     /// <summary>
-    /// Equivalente a modeloRedireccion.Solicitar/SolicitarRechazo/SolicitarExito/SolicitarFallida
-    /// del legacy: resuelve la Aplicacion asociada a la Entidad, respeta la exclusion de
-    /// <c>ConstantesLegacy.Parametros.IdExcepcion</c> y despacha hacia los sub-sistemas CRM
-    /// configurados en <c>Aplicacion.Metodos</c>. Best-effort: nunca lanza excepciones.
+    /// Resuelve la aplicacion de la entidad, respeta la exclusion de <see cref="ConstantesNegocio.Parametros.CodigoEntidadExcluidaCrm"/>
+    /// y despacha hacia los sistemas CRM configurados en <c>Aplicacion.Metodos</c>. Best-effort: nunca lanza excepciones.
     /// </summary>
+    /// <param name="codigoEstado">Codigo del estado (<see cref="CodigosCatalogo.Estados"/>) que origina el despacho.</param>
     public async Task EjecutarParaSolicitudAsync(
         BddEquisignerContext dbContext,
         EntidadFirmaEntidad entidad,
         SolicitudEntidad solicitud,
-        long estadoIdLegacy,
+        string codigoEstado,
         CancellationToken cancellationToken = default)
     {
         try
         {
-            var entidadIdLegacy = await dbContext.EntidadesFirma
-                .AsNoTracking()
-                .Where(e => e.Id == entidad.Id)
-                .Select(e => e.IdLegacy)
-                .FirstOrDefaultAsync(cancellationToken);
-
-            if (entidadIdLegacy == ConstantesLegacy.Parametros.IdExcepcion)
+            if (entidad.Codigo == ConstantesNegocio.Parametros.CodigoEntidadExcluidaCrm)
                 return;
 
             var aplicacion = await dbContext.Aplicaciones
                 .AsNoTracking()
-                .FirstOrDefaultAsync(a => a.Id == entidad.AplicacionId, cancellationToken);
+                .Where(a => a.Id == entidad.AplicacionId)
+                .Select(a => new { a.Metodos, a.CodigoIntegracion })
+                .FirstOrDefaultAsync(cancellationToken);
 
             if (aplicacion is null || string.IsNullOrWhiteSpace(aplicacion.Metodos))
                 return;
 
-            var aplicacionIdLegacy = await dbContext.Aplicaciones
-                .AsNoTracking()
-                .Where(a => a.Id == aplicacion.Id)
-                .Select(a => a.IdLegacy)
-                .FirstOrDefaultAsync(cancellationToken) ?? 0;
-
-            long? subEntidadIdLegacy = null;
+            long? subEntidadCodigoIntegracion = null;
             if (solicitud.SubEntidadId.HasValue)
             {
-                subEntidadIdLegacy = await dbContext.EntidadesFirma
+                subEntidadCodigoIntegracion = await dbContext.EntidadesFirma
                     .AsNoTracking()
                     .Where(e => e.Id == solicitud.SubEntidadId.Value)
-                    .Select(e => e.IdLegacy)
+                    .Select(e => e.CodigoIntegracion)
                     .FirstOrDefaultAsync(cancellationToken);
             }
 
             var datosCrm = new EnviarRedireccionCrmSolicitudDto
             {
                 EntidadId = entidad.Id,
-                EntidadIdLegacy = entidadIdLegacy ?? 0,
-                SubEntidadIdLegacy = subEntidadIdLegacy,
-                AplicacionIdLegacy = aplicacionIdLegacy,
-                EstadoIdLegacy = estadoIdLegacy,
+                EntidadCodigoIntegracion = entidad.CodigoIntegracion ?? 0,
+                SubEntidadCodigoIntegracion = subEntidadCodigoIntegracion,
+                AplicacionCodigoIntegracion = aplicacion.CodigoIntegracion ?? 0,
+                EstadoCodigoCrm = CodigoEstadoCrm(codigoEstado),
                 TipoDocumentoEnvio = entidad.TipoDocumentoEnvio,
                 Identificacion = solicitud.Identificacion,
                 Codigo = solicitud.Codigo,
@@ -111,6 +109,12 @@ public class EnviarRedireccionCrmManejador(
             logger.LogError(ex, "No se pudo despachar el evento CRM para la solicitud {IdDependiente}.", solicitud.IdDependiente);
         }
     }
+
+    /// <summary>Codigo numerico del estado que los sistemas CRM ya esperan.</summary>
+    private static long CodigoEstadoCrm(string codigoEstado) =>
+        CodigosEstadoCrm.TryGetValue(codigoEstado, out var codigo)
+            ? codigo
+            : throw new InvalidOperationException($"El estado '{codigoEstado}' no tiene codigo CRM.");
 
     public async Task EjecutarAsync(EnviarRedireccionCrmSolicitudDto solicitud, string? metodos, CancellationToken cancellationToken = default)
     {
@@ -137,7 +141,7 @@ public class EnviarRedireccionCrmManejador(
         }
     }
 
-    /// <summary>Equivalente a <c>ConexionExterna.GuardarEstadoFormularioUaf</c>.</summary>
+    /// <summary>Notifica el estado al Formulario UAF.</summary>
     private async Task GuardarEstadoFormularioUafAsync(EnviarRedireccionCrmSolicitudDto solicitud, CancellationToken cancellationToken)
     {
         try
@@ -153,14 +157,14 @@ public class EnviarRedireccionCrmManejador(
             {
                 nro_doc = solicitud.Identificacion,
                 fecha_estado = solicitud.FechaIngreso.ToString("yyyy-MM-dd HH:mm:ss"),
-                cod_estado_form_uaf = solicitud.EstadoIdLegacy,
+                cod_estado_form_uaf = solicitud.EstadoCodigoCrm,
                 fecha_vig_form = solicitud.FechaVigencia.ToString("yyyy-MM-dd HH:mm:ss"),
                 id_evicertia_form = solicitud.IdDependiente.ToString(),
                 url_evicertia_form = solicitud.UrlFirma,
                 tipo_formulario = 0,
                 email_notificacion = solicitud.Email,
-                tipo_entidad = solicitud.EntidadIdLegacy,
-                subtipo_entidad = solicitud.SubEntidadIdLegacy ?? 0
+                tipo_entidad = solicitud.EntidadCodigoIntegracion,
+                subtipo_entidad = solicitud.SubEntidadCodigoIntegracion ?? 0
             };
 
             await EnviarPostAsync(credenciales.Url, credenciales.Token, cuerpo, cancellationToken);
@@ -171,7 +175,7 @@ public class EnviarRedireccionCrmManejador(
         }
     }
 
-    /// <summary>Equivalente a <c>ConexionExterna.GuardarEstadoDocumentosElectronicos</c>.</summary>
+    /// <summary>Notifica el estado a Documentos Electronicos.</summary>
     private async Task GuardarEstadoDocumentosElectronicosAsync(EnviarRedireccionCrmSolicitudDto solicitud, CancellationToken cancellationToken)
     {
         try
@@ -189,9 +193,9 @@ public class EnviarRedireccionCrmManejador(
             var cuerpo = new
             {
                 idUnico,
-                idAplicacion = solicitud.AplicacionIdLegacy,
+                idAplicacion = solicitud.AplicacionCodigoIntegracion,
                 fechaEstado = fechaActual,
-                codigoEstado = solicitud.EstadoIdLegacy,
+                codigoEstado = solicitud.EstadoCodigoCrm,
                 idEvicertia = solicitud.IdDependiente.ToString(),
                 urlEvicertia = solicitud.UrlFirma,
                 emailNotificacion = solicitud.Email,
@@ -211,7 +215,7 @@ public class EnviarRedireccionCrmManejador(
         }
     }
 
-    /// <summary>Equivalente a <c>ConexionExterna.GuardarEstadoPolizasElectronicas</c>.</summary>
+    /// <summary>Notifica el estado a Polizas Electronicas.</summary>
     private async Task GuardarEstadoPolizasElectronicasAsync(EnviarRedireccionCrmSolicitudDto solicitud, CancellationToken cancellationToken)
     {
         try
@@ -234,7 +238,7 @@ public class EnviarRedireccionCrmManejador(
                 url_evicertia = solicitud.UrlFirma,
                 txt_obs = string.Empty,
                 url_adicional = string.Empty,
-                id_aplicacion = solicitud.AplicacionIdLegacy,
+                id_aplicacion = solicitud.AplicacionCodigoIntegracion,
                 enviado_epower = 0,
                 email_cliente = solicitud.Email,
                 notifica_mail = 1
@@ -248,7 +252,7 @@ public class EnviarRedireccionCrmManejador(
         }
     }
 
-    /// <summary>Equivalente a <c>ConexionExterna.GuardarEstadoAutorizacionDebito</c> (usa GET, no POST).</summary>
+    /// <summary>Notifica el estado de Autorizacion de Debito (usa GET, no POST).</summary>
     private async Task GuardarEstadoAutorizacionDebitoAsync(EnviarRedireccionCrmSolicitudDto solicitud, CancellationToken cancellationToken)
     {
         try
@@ -260,7 +264,7 @@ public class EnviarRedireccionCrmManejador(
                 return;
             }
 
-            var url = $"{credenciales.Url}?id={solicitud.Codigo}&estado={solicitud.EstadoIdLegacy}";
+            var url = $"{credenciales.Url}?id={solicitud.Codigo}&estado={solicitud.EstadoCodigoCrm}";
 
             var cliente = httpClientFactory.CreateClient();
             if (!string.IsNullOrWhiteSpace(credenciales.Token))

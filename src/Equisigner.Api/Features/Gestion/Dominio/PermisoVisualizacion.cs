@@ -6,7 +6,7 @@ namespace Equisigner.Features.Gestion.Dominio;
 
 /// <summary>
 /// Catálogo de permisos de visualización del portal interno. Los identificadores son fijos (no identidad) y se siembran con
-/// <c>HasData</c>: 1 = Visualizador, 2 = Administrador (alineados con <c>ConstantesLegacy.PermisosDeVisualizacion</c>).
+/// <c>HasData</c>: 1 = Visualizador, 2 = Administrador (ver <c>ConstantesNegocio.PermisosDeVisualizacion</c>).
 /// La descripción "Administrador" es la que el frontend compara de forma exacta para conceder acceso de administración.
 /// </summary>
 [Table("PermisoVisualizacion", Schema = "Equisigner")]

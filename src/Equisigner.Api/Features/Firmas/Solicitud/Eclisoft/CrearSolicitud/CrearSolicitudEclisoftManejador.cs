@@ -6,8 +6,8 @@ using Equisigner.Core.Excepciones;
 namespace Equisigner.Features.Firmas.Solicitud.Eclisoft.CrearSolicitud;
 
 /// <summary>
-/// Equivalente al legacy <c>Firma.CrearSolicitud</c> (Modelos/Firma.cs), expuesto como paso
-/// individual para que el front pueda crear la solicitud en ECLISOFT por separado.
+/// Crea la solicitud en ECLISOFT como paso
+/// individual, para que el front pueda crearla la solicitud en ECLISOFT por separado.
 /// </summary>
 public class CrearSolicitudEclisoftManejador(
     IEclisoftClient eclisoftClient,

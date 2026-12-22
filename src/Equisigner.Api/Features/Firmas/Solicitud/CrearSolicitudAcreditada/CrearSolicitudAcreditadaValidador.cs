@@ -7,7 +7,7 @@ public class CrearSolicitudAcreditadaValidador : AbstractValidator<CrearSolicitu
     public CrearSolicitudAcreditadaValidador()
     {
         RuleFor(x => x.EntidadId)
-            .GreaterThan(0)
+            .NotEmpty()
             .WithMessage("El campo EntidadId es obligatorio.");
 
         RuleFor(x => x.Identificacion)

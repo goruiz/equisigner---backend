@@ -16,7 +16,7 @@ public class ObtenerTodosEstadosManejador(IFabricaContextoBaseDatos fabricaConte
             .Select(e => new ObtenerTodosEstadosRespuestaDto
             {
                 Id = e.Id,
-                IdLegacy = e.IdLegacy,
+                Codigo = e.Codigo,
                 Descripcion = e.Descripcion,
                 Activo = e.Activo
             })

@@ -1,10 +1,9 @@
 namespace Equisigner.Features.Firmas.Solicitud.Reintento.RegistrarReintento;
 
 /// <summary>
-/// Datos de entrada para registrar/actualizar un reintento de firma, equivalente al legacy
-/// <c>modeloReintento.Gestionar(Entidades.Reintento reintento, int tipo)</c> (Modelos/Reintento.cs).
+/// Datos de entrada para registrar/actualizar un reintento de firma.
 /// Debe indicarse exactamente uno de <see cref="SolicitudId"/> o <see cref="SolicitudDetalleId"/>,
-/// segun el <see cref="Tipo"/> legacy (1 = Solicitud, otro = SolicitudDetalle).
+/// segun el <see cref="Tipo"/> (1 = Solicitud, otro = SolicitudDetalle).
 /// </summary>
 public class RegistrarReintentoSolicitudDto
 {

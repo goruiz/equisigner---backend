@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Equisigner.Core.Utilitarios;
+using Equisigner.Infrastructure.AlmacenDocumentos;
 using Equisigner.Features.Firmas.Aplicacion;
 using Equisigner.Features.Firmas.Cliente;
 using Equisigner.Features.Firmas.Entidad;
@@ -21,7 +22,7 @@ public sealed class FirmaPublicaApiPruebas : IDisposable
 
     private readonly EquisignerApiFactory fabrica = new();
     private readonly HttpClient cliente;
-    private readonly Dictionary<long, EstadoEntidad> estados = [];
+    private readonly Dictionary<string, EstadoEntidad> estados = [];
     private readonly Guid entidadSinOtp = Guid.NewGuid();
     private readonly Guid entidadConOtp = Guid.NewGuid();
     private Guid tipoNormal;
@@ -37,37 +38,39 @@ public sealed class FirmaPublicaApiPruebas : IDisposable
     private async Task SembrarCatalogosAsync()
     {
         await using var db = await fabrica.Fabrica.CrearDbContextEquisignerAsync();
-        foreach (var legacy in new[] { ConstantesLegacy.Estados.Guardado, ConstantesLegacy.Estados.Enviado, ConstantesLegacy.Estados.Firmado, ConstantesLegacy.Estados.Rechazado, ConstantesLegacy.Estados.Cancelado })
+        foreach (var codigo in new[] { CodigosCatalogo.Estados.Guardado, CodigosCatalogo.Estados.Enviado, CodigosCatalogo.Estados.Firmado, CodigosCatalogo.Estados.Rechazado, CodigosCatalogo.Estados.Cancelado })
         {
-            var estado = new EstadoEntidad { Id = Guid.NewGuid(), IdLegacy = legacy, Descripcion = $"Estado {legacy}" };
-            estados[legacy] = estado;
+            var estado = new EstadoEntidad { Id = Guid.NewGuid(), Codigo = codigo, Descripcion = $"Estado {codigo}" };
+            estados[codigo] = estado;
             db.Estados.Add(estado);
         }
 
-        var tipo = new TipoEntidad { Id = Guid.NewGuid(), IdLegacy = ConstantesLegacy.Tipo.Normal, Descripcion = "Normal" };
+        var tipo = new TipoEntidad { Id = Guid.NewGuid(), Codigo = CodigosCatalogo.Tipos.Normal, Descripcion = "Normal" };
         tipoNormal = tipo.Id;
         db.Tipos.Add(tipo);
 
-        var aplicacion = new AplicacionEntidad { Id = Guid.NewGuid(), IdLegacy = 7, Descripcion = "App" };
+        var aplicacion = new AplicacionEntidad { Id = Guid.NewGuid(), CodigoIntegracion = 7, Descripcion = "App" };
         db.Aplicaciones.Add(aplicacion);
-        db.EntidadesFirma.Add(new EntidadFirmaEntidad { Id = entidadSinOtp, AplicacionId = aplicacion.Id, IdLegacy = 71, Descripcion = "Contrato", MesesVigencia = 1, Otp = 0 });
-        db.EntidadesFirma.Add(new EntidadFirmaEntidad { Id = entidadConOtp, AplicacionId = aplicacion.Id, IdLegacy = 72, Descripcion = "Contrato OTP", MesesVigencia = 1, Otp = 1 });
+        db.EntidadesFirma.Add(new EntidadFirmaEntidad { Id = entidadSinOtp, AplicacionId = aplicacion.Id, Codigo = "PRUEBA_SIN_OTP", Descripcion = "Contrato", MesesVigencia = 1, Otp = 0 });
+        db.EntidadesFirma.Add(new EntidadFirmaEntidad { Id = entidadConOtp, AplicacionId = aplicacion.Id, Codigo = "PRUEBA_CON_OTP", Descripcion = "Contrato OTP", MesesVigencia = 1, Otp = 1 });
         db.Clientes.Add(new ClienteEntidad { Id = Guid.NewGuid(), Identificacion = "0912345678", Nombres = "Ana", ApellidoPaterno = "Pérez" });
         await db.SaveChangesAsync();
     }
 
-    private async Task<(Guid Id, Guid DocumentoId)> CrearSolicitudAsync(long estadoLegacy, Guid? entidad = null, DateTime? vigencia = null, Guid? idDependiente = null, Guid? id = null, int solicitudValida = 0, bool conDocumento = true)
+    private async Task<(Guid Id, Guid DocumentoId)> CrearSolicitudAsync(string estadoCodigo, Guid? entidad = null, DateTime? vigencia = null, Guid? idDependiente = null, Guid? id = null, int solicitudValida = 0, bool conDocumento = true)
     {
         var solicitud = new SolicitudEntidad
         {
-            Id = id ?? Guid.NewGuid(), EstadoId = estados[estadoLegacy].Id, EntidadId = entidad ?? entidadSinOtp, TipoId = tipoNormal,
+            Id = id ?? Guid.NewGuid(), EstadoId = estados[estadoCodigo].Id, EntidadId = entidad ?? entidadSinOtp, TipoId = tipoNormal,
             Identificacion = "0912345678", Email = "ana.perez@ejemplo.test", Celular = "0991234567", Codigo = "COD-1", SignUuid = "", DocId = "",
             FechaIngreso = FechaEcuador.Ahora, FechaVigencia = vigencia ?? FechaEcuador.Ahora.AddDays(10), SolicitudValida = solicitudValida,
-            MotivoRechazo = estadoLegacy == ConstantesLegacy.Estados.Rechazado ? "No estoy de acuerdo" : string.Empty
+            MotivoRechazo = estadoCodigo == CodigosCatalogo.Estados.Rechazado ? "No estoy de acuerdo" : string.Empty
         };
         solicitud.IdDependiente = idDependiente ?? solicitud.Id;
 
-        var documento = new DocumentoEntidad { Id = Guid.NewGuid(), SolicitudId = solicitud.Id, Nombre = "contrato", Extension = ".pdf", Tipo = "application/pdf", Base64 = Pdf, Activo = true, FechaCreacion = FechaEcuador.Ahora };
+        var documento = new DocumentoEntidad { Id = Guid.NewGuid(), SolicitudId = solicitud.Id, Nombre = "contrato", Extension = ".pdf", Tipo = "application/pdf", Activo = true, FechaCreacion = FechaEcuador.Ahora };
+        if (conDocumento)
+            await documento.GuardarContenidoAsync(fabrica.Almacen, solicitud.Id, Pdf);
         await using var db = await fabrica.Fabrica.CrearDbContextEquisignerAsync();
         db.Solicitudes.Add(solicitud);
         if (conDocumento)
@@ -87,7 +90,7 @@ public sealed class FirmaPublicaApiPruebas : IDisposable
     public async Task Consulta_Pendiente_DevuelveDatosEnmascaradosYDocumentosSinExponerContactoCompleto()
     {
         await SembrarCatalogosAsync();
-        var (id, documentoId) = await CrearSolicitudAsync(ConstantesLegacy.Estados.Enviado);
+        var (id, documentoId) = await CrearSolicitudAsync(CodigosCatalogo.Estados.Enviado);
 
         var json = await ConsultarAsync(id);
 
@@ -118,7 +121,7 @@ public sealed class FirmaPublicaApiPruebas : IDisposable
     public async Task Consulta_Vencida_NoPermiteFirmar()
     {
         await SembrarCatalogosAsync();
-        var (id, _) = await CrearSolicitudAsync(ConstantesLegacy.Estados.Guardado, vigencia: FechaEcuador.Ahora.AddDays(-1));
+        var (id, _) = await CrearSolicitudAsync(CodigosCatalogo.Estados.Guardado, vigencia: FechaEcuador.Ahora.AddDays(-1));
 
         var json = await ConsultarAsync(id);
 
@@ -130,8 +133,8 @@ public sealed class FirmaPublicaApiPruebas : IDisposable
     public async Task Consulta_ConFilaFirmada_EstadoFirmadaConDocumentosDeLaFilaFirmada()
     {
         await SembrarCatalogosAsync();
-        var (raiz, _) = await CrearSolicitudAsync(ConstantesLegacy.Estados.Enviado, solicitudValida: 1);
-        var (firmada, documentoFirmado) = await CrearSolicitudAsync(ConstantesLegacy.Estados.Firmado, idDependiente: raiz);
+        var (raiz, _) = await CrearSolicitudAsync(CodigosCatalogo.Estados.Enviado, solicitudValida: 1);
+        var (firmada, documentoFirmado) = await CrearSolicitudAsync(CodigosCatalogo.Estados.Firmado, idDependiente: raiz);
 
         var json = await ConsultarAsync(raiz);
 
@@ -146,10 +149,10 @@ public sealed class FirmaPublicaApiPruebas : IDisposable
     public async Task Consulta_RechazadaYAnulada_MuestranElEstadoCorrespondienteSinDocumentos()
     {
         await SembrarCatalogosAsync();
-        var (rechazada, _) = await CrearSolicitudAsync(ConstantesLegacy.Estados.Enviado, solicitudValida: 1);
-        await CrearSolicitudAsync(ConstantesLegacy.Estados.Rechazado, idDependiente: rechazada);
-        var (anulada, _) = await CrearSolicitudAsync(ConstantesLegacy.Estados.Enviado, solicitudValida: 1);
-        await CrearSolicitudAsync(ConstantesLegacy.Estados.Cancelado, idDependiente: anulada);
+        var (rechazada, _) = await CrearSolicitudAsync(CodigosCatalogo.Estados.Enviado, solicitudValida: 1);
+        await CrearSolicitudAsync(CodigosCatalogo.Estados.Rechazado, idDependiente: rechazada);
+        var (anulada, _) = await CrearSolicitudAsync(CodigosCatalogo.Estados.Enviado, solicitudValida: 1);
+        await CrearSolicitudAsync(CodigosCatalogo.Estados.Cancelado, idDependiente: anulada);
 
         var jsonRechazada = await ConsultarAsync(rechazada);
         var jsonAnulada = await ConsultarAsync(anulada);
@@ -164,8 +167,8 @@ public sealed class FirmaPublicaApiPruebas : IDisposable
     public async Task Documento_SoloSeEntregaSiPerteneceALaSolicitudDelEnlace()
     {
         await SembrarCatalogosAsync();
-        var (id, documentoId) = await CrearSolicitudAsync(ConstantesLegacy.Estados.Enviado);
-        var (_, ajeno) = await CrearSolicitudAsync(ConstantesLegacy.Estados.Enviado);
+        var (id, documentoId) = await CrearSolicitudAsync(CodigosCatalogo.Estados.Enviado);
+        var (_, ajeno) = await CrearSolicitudAsync(CodigosCatalogo.Estados.Enviado);
 
         var correcto = await cliente.GetAsync($"/api/equisigner/firma-publica/{id}/documentos/{documentoId}");
         var otro = await cliente.GetAsync($"/api/equisigner/firma-publica/{id}/documentos/{ajeno}");
@@ -182,7 +185,7 @@ public sealed class FirmaPublicaApiPruebas : IDisposable
     public async Task Firmar_SinAceptarTerminos_Devuelve400()
     {
         await SembrarCatalogosAsync();
-        var (id, _) = await CrearSolicitudAsync(ConstantesLegacy.Estados.Enviado);
+        var (id, _) = await CrearSolicitudAsync(CodigosCatalogo.Estados.Enviado);
 
         var respuesta = await cliente.PostAsJsonAsync($"/api/equisigner/firma-publica/{id}/firmar", new { aceptaTerminos = false });
 
@@ -193,7 +196,7 @@ public sealed class FirmaPublicaApiPruebas : IDisposable
     public async Task Firmar_EntidadConOtpSinCodigoValido_Devuelve400()
     {
         await SembrarCatalogosAsync();
-        var (id, _) = await CrearSolicitudAsync(ConstantesLegacy.Estados.Enviado, entidad: entidadConOtp);
+        var (id, _) = await CrearSolicitudAsync(CodigosCatalogo.Estados.Enviado, entidad: entidadConOtp);
 
         var sinCodigo = await cliente.PostAsJsonAsync($"/api/equisigner/firma-publica/{id}/firmar", new { aceptaTerminos = true });
         var codigoInvalido = await cliente.PostAsJsonAsync($"/api/equisigner/firma-publica/{id}/firmar", new { aceptaTerminos = true, otp = "12ab" });
@@ -204,12 +207,12 @@ public sealed class FirmaPublicaApiPruebas : IDisposable
     }
 
     [Theory]
-    [InlineData(ConstantesLegacy.Estados.Rechazado)]
-    [InlineData(ConstantesLegacy.Estados.Cancelado)]
-    public async Task Firmar_SolicitudRechazadaOAnulada_Devuelve400ConMensaje(long estadoFinal)
+    [InlineData(CodigosCatalogo.Estados.Rechazado)]
+    [InlineData(CodigosCatalogo.Estados.Cancelado)]
+    public async Task Firmar_SolicitudRechazadaOAnulada_Devuelve400ConMensaje(string estadoFinal)
     {
         await SembrarCatalogosAsync();
-        var (raiz, _) = await CrearSolicitudAsync(ConstantesLegacy.Estados.Enviado, solicitudValida: 1);
+        var (raiz, _) = await CrearSolicitudAsync(CodigosCatalogo.Estados.Enviado, solicitudValida: 1);
         await CrearSolicitudAsync(estadoFinal, idDependiente: raiz);
 
         var respuesta = await cliente.PostAsJsonAsync($"/api/equisigner/firma-publica/{raiz}/firmar", new { aceptaTerminos = true });
@@ -222,7 +225,7 @@ public sealed class FirmaPublicaApiPruebas : IDisposable
     public async Task Firmar_Vencida_Devuelve400()
     {
         await SembrarCatalogosAsync();
-        var (id, _) = await CrearSolicitudAsync(ConstantesLegacy.Estados.Enviado, vigencia: FechaEcuador.Ahora.AddMinutes(-5));
+        var (id, _) = await CrearSolicitudAsync(CodigosCatalogo.Estados.Enviado, vigencia: FechaEcuador.Ahora.AddMinutes(-5));
 
         var respuesta = await cliente.PostAsJsonAsync($"/api/equisigner/firma-publica/{id}/firmar", new { aceptaTerminos = true });
 
@@ -241,7 +244,7 @@ public sealed class FirmaPublicaApiPruebas : IDisposable
     public async Task Rechazar_ValidaMotivo()
     {
         await SembrarCatalogosAsync();
-        var (id, _) = await CrearSolicitudAsync(ConstantesLegacy.Estados.Enviado);
+        var (id, _) = await CrearSolicitudAsync(CodigosCatalogo.Estados.Enviado);
 
         var vacio = await cliente.PostAsJsonAsync($"/api/equisigner/firma-publica/{id}/rechazar", new { motivo = "  " });
         var largo = await cliente.PostAsJsonAsync($"/api/equisigner/firma-publica/{id}/rechazar", new { motivo = new string('x', 301) });
@@ -254,7 +257,7 @@ public sealed class FirmaPublicaApiPruebas : IDisposable
     public async Task Rechazar_PendienteLaDejaRechazadaYNoSePuedeRepetirNiFirmar()
     {
         await SembrarCatalogosAsync();
-        var (id, _) = await CrearSolicitudAsync(ConstantesLegacy.Estados.Enviado);
+        var (id, _) = await CrearSolicitudAsync(CodigosCatalogo.Estados.Enviado);
 
         var respuesta = await cliente.PostAsJsonAsync($"/api/equisigner/firma-publica/{id}/rechazar", new { motivo = "Datos incorrectos" });
 
@@ -275,7 +278,7 @@ public sealed class FirmaPublicaApiPruebas : IDisposable
     public async Task ConstruirSolicitudFirma_TomaLosDatosDeLaSolicitudAlmacenadaYSoloEnviaOtpSiLaEntidadLoExige()
     {
         await SembrarCatalogosAsync();
-        var (id, _) = await CrearSolicitudAsync(ConstantesLegacy.Estados.Enviado, entidad: entidadConOtp);
+        var (id, _) = await CrearSolicitudAsync(CodigosCatalogo.Estados.Enviado, entidad: entidadConOtp);
         await using var db = await fabrica.Fabrica.CrearDbContextEquisignerAsync();
         var contexto = await new ResolverFirmaPublicaManejador().EjecutarAsync(db, id);
 
@@ -303,7 +306,7 @@ public sealed class FirmaPublicaApiPruebas : IDisposable
     }
 
     [Fact]
-    public void ConstructorUrlFirma_SinBaseConfigurada_ConservaLaConcatenacionHeredadaSinSeparador()
+    public void ConstructorUrlFirma_SinBaseConfigurada_ConservaLaConcatenacionSinSeparador()
     {
         var id = Guid.NewGuid();
         Assert.Equal("https://c.test/p?id=" + id, ConstructorUrlFirma.Construir("https://c.test/p?id=", null, id));

@@ -28,7 +28,7 @@ La API no crea carpetas. Si la raíz no es accesible responde `No se puede acced
 
 ## Alta de un tipo de documento
 
-El `EntidadId` puede variar entre ambientes. Debe buscarse la entidad en cada ambiente por `IdLegacy` o por descripción antes de insertar la configuración.
+El `EntidadId` puede variar entre ambientes. Debe buscarse la entidad en cada ambiente por `Codigo` o por descripción antes de insertar la configuración.
 
 Ejemplo para Formulario 107, reemplazando el `EntidadId` por el GUID encontrado en el ambiente destino:
 

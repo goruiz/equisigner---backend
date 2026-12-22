@@ -10,15 +10,14 @@ public class CrearSolicitudValidador : AbstractValidator<CrearSolicitudSolicitud
 {
     public CrearSolicitudValidador(IOptions<WebhookConfirmacionFirmaOpciones> opcionesWebhook)
     {
-        RuleFor(x => x.Entidad)
-            .GreaterThan(0)
-            .When(x => !x.EntidadGuid.HasValue)
-            .WithMessage("El campo Entidad es obligatorio.");
+        RuleFor(x => x.EntidadId)
+            .NotEmpty()
+            .WithMessage("El campo EntidadId es obligatorio.");
 
-        RuleFor(x => x.SubEntidad)
-            .GreaterThan(0)
-            .When(x => x.SubEntidad.HasValue)
-            .WithMessage("El campo SubEntidad debe ser un identificador valido.");
+        RuleFor(x => x.SubEntidadId)
+            .NotEqual(Guid.Empty)
+            .When(x => x.SubEntidadId.HasValue)
+            .WithMessage("El campo SubEntidadId debe ser un identificador valido.");
 
         RuleFor(x => x.Identificacion)
             .NotEmpty()

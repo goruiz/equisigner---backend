@@ -1,7 +1,6 @@
-# Módulo CatalogoCredenciales (Fase 2 - Equisigner)
+# Módulo CatalogoCredenciales (Equisigner)
 
-Catálogo de credenciales de integraciones externas migrado desde el sistema legacy Equisigner.
-**Prerrequisito duro del módulo `Cliente`** (Fase 3). Además del servicio de infraestructura
+Catálogo de credenciales de integraciones externas. Lo consume, entre otros, el módulo `Cliente`. Además del servicio de infraestructura
 interno (consumido por otros Manejadores que necesiten resolver una credencial de integración,
 ej. sincronización con el microservicio Cliente, clave `MICROSERVICIOSCONSULTARCLIENTE`),
 expone un CRUD HTTP completo bajo `/api/equisigner/catalogo-credencial` para su administración.
@@ -40,25 +39,12 @@ usar `ObtenerPorId` para obtener `Url`, `Token`, `Token2`, `Usuario`, `Contrasen
   `Token`, `Token2`, `Usuario`, `Contrasena`, `Otp`, `Identificador` (único, indexado),
   `Entorno`, `PlantillaHtml`, `Activo`, más auditoría (`IAuditable`) y borrado lógico
   (`ISoftDelete`).
-- **`CatalogoCredencialCorrelacionIdEntidad`** (`[Equisigner].[CatalogoCredencialCorrelacionId]`):
-  mapea el `Id` legacy (`long`) con el nuevo `Id` (`Guid`).
 
 ## Dato sensible — decisión de seguridad
 
-`Token`, `Token2` y `Contrasena` se migran y almacenan **en texto plano**, replicando el
-comportamiento del legacy. Esta es una decisión temporal confirmada explícitamente para esta
-fase de migración; queda pendiente evaluar en una fase posterior el cifrado de estos campos
-(Data Protection API) o su traslado a un gestor de secretos (por ejemplo Azure Key Vault; no incluido en este proyecto) sin bloquear el avance
-
-## ETL
-
-Las definiciones ETL de este módulo están en `CatalogoCredencialEtlDefiniciones.cs` y se
-registran automáticamente en `EtlCatalogoTablas` (Fase 1 topológica de la skill ETL: catálogo
-puro sin FKs externas). El `Id` destino se calcula de forma determinística con
-`HASHBYTES('MD5', ...)` sobre el `Id` legacy, igual que en los módulos
-[Estado](../Estado/EstadoImplementacion.md) y [Aplicacion](../Aplicacion/AplicacionImplementacion.md).
+`Token`, `Token2` y `Contrasena` se almacenan **en texto plano** (`docs/DECISIONES.md`, D-07). Queda pendiente evaluar el cifrado de estos campos
+(Data Protection API) o su traslado a un gestor de secretos (por ejemplo Azure Key Vault; no incluido en este proyecto).
 
 ## Migraciones
 
-Tablas creadas por la migración EF Core `Fase2_CatalogoCredenciales` sobre
-`BddEquisignerContext` (ver `Infrastructure/Persistence/Migrations/`).
+Tabla creada por la migración `Inicial` sobre `BddEquisignerContext` (ver `Infrastructure/Persistence/Migrations/`).

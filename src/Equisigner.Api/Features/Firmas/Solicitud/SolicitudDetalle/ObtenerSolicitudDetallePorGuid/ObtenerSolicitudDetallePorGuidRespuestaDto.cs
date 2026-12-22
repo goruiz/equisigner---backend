@@ -1,21 +1,15 @@
-using Equisigner.Features.Firmas.Solicitud.ObtenerSolicitudPorGuid;
+using Equisigner.Features.Firmas.Solicitud.BuscarSolicitudUnicaSinDocumento;
 
 namespace Equisigner.Features.Firmas.Solicitud.SolicitudDetalle.ObtenerSolicitudDetallePorGuid;
 
-/// <summary>
-/// Estructura compatible con el legacy <c>SolicitudDetalle.BuscarGui(Guid)</c> (Modelos/SolicitudDetalle.cs),
-/// consumida por el front para visualizar el documento del firmante: solicitud maestra, detalle y documentos.
-/// </summary>
+/// <summary>Firmante de una solicitud masiva con su solicitud maestra y sus documentos.</summary>
 public class ObtenerSolicitudDetallePorGuidRespuestaDto
 {
-    public required Guid SolicitudId { get; set; }
-    public required Guid SolicitudDetalleId { get; set; }
-
-    /// <summary>Solicitud padre (con su Entidad).</summary>
-    public required SolicitudDetalleDto SolicitudMaestra { get; set; }
+    /// <summary>Solicitud padre (con su estado y entidad).</summary>
+    public required BuscarSolicitudUnicaSinDocumentoRespuestaDto SolicitudMaestra { get; set; }
 
     /// <summary>Datos del firmante (SolicitudDetalle).</summary>
-    public required SolicitudDetalleFirmanteDto Solicitud { get; set; }
+    public required SolicitudDetalleFirmanteDto Detalle { get; set; }
 
     public required List<DocumentoDetalleFirmanteDto> Documentos { get; set; }
 }
@@ -25,7 +19,7 @@ public class SolicitudDetalleFirmanteDto
 {
     public required Guid Id { get; set; }
     public Guid? EstadoId { get; set; }
-    public EstadoDetalleDto? Estado { get; set; }
+    public BuscarSolicitudUnicaSinDocumentoEstadoDto? Estado { get; set; }
     public string? Identificacion { get; set; }
     public string? Celular { get; set; }
     public string? Email { get; set; }
@@ -42,7 +36,7 @@ public class SolicitudDetalleFirmanteDto
     public int? Orden { get; set; }
 }
 
-/// <summary>Documento del firmante (equivalente a Entidades.Documento del legacy).</summary>
+/// <summary>Documento del firmante.</summary>
 public class DocumentoDetalleFirmanteDto
 {
     public required Guid Id { get; set; }

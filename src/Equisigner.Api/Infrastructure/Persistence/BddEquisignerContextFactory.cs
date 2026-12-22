@@ -33,7 +33,7 @@ public class BddEquisignerContextFactory : IDesignTimeDbContextFactory<BddEquisi
             cadena = CadenaDisenoPorDefecto;
 
         var opciones = new DbContextOptionsBuilder<BddEquisignerContext>()
-            .UseSqlServer(cadena)
+            .UseSqlServer(cadena, FabricaContextoBaseDatos.ConfigurarSqlServer)
             .Options;
 
         return new BddEquisignerContext(opciones);

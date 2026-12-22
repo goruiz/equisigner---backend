@@ -1,10 +1,8 @@
 namespace Equisigner.Features.Firmas.Cliente.Infraestructura;
 
 /// <summary>
-/// Cliente de infraestructura para el microservicio externo de consulta de clientes,
-/// equivalente a Modelos/Cliente.Consultar (que usaba Utilitarios/SolicitudREST.Post) del
-/// legacy Equisigner. Se aisla la integracion externa del Manejador de negocio, segun la
-/// skill refactorizar-legacy.
+/// Cliente de infraestructura para el microservicio externo de consulta de clientes. Aisla la
+/// integracion externa del Manejador de negocio.
 /// </summary>
 public interface IClienteMicroservicioClient
 {

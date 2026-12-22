@@ -55,18 +55,11 @@ public sealed class ProcesarLoteFirmaMasivaTrabajo(
             await db.SaveChangesAsync();
 
             string carpetaEntrada;
-            long idLegacy;
             try
             {
                 carpetaEntrada = await configuracionFirmaMasiva.ObtenerCarpetaEntradaAsync(lote.EntidadId);
-                var entidad = await db.EntidadesFirma
-                    .AsNoTracking()
-                    .Where(e => e.Id == lote.EntidadId && !e.EsEliminado)
-                    .Select(e => new { e.IdLegacy })
-                    .FirstOrDefaultAsync()
-                    ?? throw new ReglaNegocioException("El tipo de documento ya no existe");
-                idLegacy = entidad.IdLegacy
-                    ?? throw new ReglaNegocioException("El tipo de documento no tiene identificador legacy; no se puede enviar");
+                if (!await db.EntidadesFirma.AsNoTracking().AnyAsync(e => e.Id == lote.EntidadId && !e.EsEliminado))
+                    throw new ReglaNegocioException("El tipo de documento ya no existe");
             }
             catch (Exception excepcion) when (excepcion is ValidacionAppException or ReglaNegocioException)
             {
@@ -95,7 +88,7 @@ public sealed class ProcesarLoteFirmaMasivaTrabajo(
                 .ToList();
             foreach (var detalle in pendientes)
             {
-                await ProcesarFilaAsync(db, lote, detalle, idLegacy, carpetaEntrada, carpetaProcesados);
+                await ProcesarFilaAsync(db, lote, detalle, carpetaEntrada, carpetaProcesados);
             }
 
             await CerrarAsync(db, lote);
@@ -117,7 +110,6 @@ public sealed class ProcesarLoteFirmaMasivaTrabajo(
         BddEquisignerContext db,
         LoteFirmaMasivaEntidad lote,
         LoteFirmaMasivaDetalleEntidad detalle,
-        long idLegacy,
         string carpetaEntrada,
         string carpetaProcesados)
     {
@@ -143,7 +135,7 @@ public sealed class ProcesarLoteFirmaMasivaTrabajo(
 
             respuesta = await crearSolicitud.EjecutarAsync(new CrearSolicitudSolicitudDto
             {
-                Entidad = idLegacy,
+                EntidadId = lote.EntidadId,
                 Identificacion = detalle.Identificacion,
                 Email = detalle.Correo,
                 Celular = detalle.Celular,

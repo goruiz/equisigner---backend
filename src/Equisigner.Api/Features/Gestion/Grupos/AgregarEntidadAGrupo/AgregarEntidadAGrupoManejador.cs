@@ -24,7 +24,7 @@ public class AgregarEntidadAGrupoManejador(
 
         await using var db = await fabricaContexto.CrearDbContextEquisignerAsync();
         var grupo = await ReglasGrupo.ObtenerGrupoAsync(db, solicitud.GrupoId, cancellationToken);
-        var entidad = await ReglasGrupo.ObtenerEntidadPorIdPublicoAsync(db, solicitud.EntidadId, cancellationToken);
+        var entidad = await ReglasGrupo.ObtenerEntidadAsync(db, solicitud.EntidadId, cancellationToken);
 
         var asignacion = await db.GruposEntidad.FirstOrDefaultAsync(a => a.GrupoId == grupo.Id && a.EntidadId == entidad.Id, cancellationToken);
         if (asignacion is null)

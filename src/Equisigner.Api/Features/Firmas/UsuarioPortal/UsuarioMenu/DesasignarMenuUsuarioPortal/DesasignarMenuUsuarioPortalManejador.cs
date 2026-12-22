@@ -7,8 +7,7 @@ using Equisigner.Core.Utilitarios;
 namespace Equisigner.Features.Firmas.UsuarioPortal.UsuarioMenu.DesasignarMenuUsuarioPortal;
 
 /// <summary>
-/// Equivalente al legacy <c>Usuario.EliminarMenu</c> (Modelos/Usuario.cs): en el legacy borra
-/// fisicamente la relacion UsuarioMenu. Aqui se aplica borrado logico (ISoftDelete), siguiendo
+/// Desasigna el menu aplicando borrado logico (ISoftDelete), siguiendo
 /// la convencion estandar de auditoria del proyecto.
 /// </summary>
 public class DesasignarMenuUsuarioPortalManejador(

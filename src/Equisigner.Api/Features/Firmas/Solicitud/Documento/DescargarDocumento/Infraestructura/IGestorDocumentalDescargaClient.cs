@@ -2,9 +2,7 @@ namespace Equisigner.Features.Firmas.Solicitud.Documento.DescargarDocumento.Infr
 
 /// <summary>
 /// Cliente de infraestructura para la integracion con el Gestor Documental externo,
-/// equivalente a <c>Modelos/GestorDocumental.cs::DescargarDocumento/DescargarDocumentoAlterno</c>
-/// del legacy Equisigner. Se aisla la integracion externa del Manejador de negocio, segun la
-/// skill refactorizar-legacy.
+/// (descarga normal y alterna). Se aisla la integracion externa del Manejador de negocio.
 /// </summary>
 public interface IGestorDocumentalDescargaClient
 {

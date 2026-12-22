@@ -1,77 +1,48 @@
-# Modulo Cliente (Fase 3 - Equisigner)
+# Módulo Cliente (Equisigner)
 
-Cliente de firmas electronicas migrado desde el sistema legacy Equisigner. A diferencia de
-`Estado`/`Aplicacion` (Fase 1) y `CatalogoCredenciales` (Fase 2), este modulo **no es de solo
-lectura simple**: unifica la logica duplicada `Guardar`/`Modificar` del legacy en una unica
-operacion de upsert (`EditarCliente`) y agrega una operacion de negocio no-CRUD
-(`SincronizarClienteDesdeMicroservicio`) que integra un microservicio externo.
+Clientes de firmas electrónicas. Además del CRUD básico, el módulo unifica en una sola operación de upsert (`EditarCliente`) el alta y la modificación,
+y ofrece una operación de negocio (`SincronizarClienteDesdeMicroservicio`) que integra un microservicio externo de clientes.
 
-**Prerrequisito:** modulo `CatalogoCredenciales` (Fase 2), ya migrado, del cual se consume la
-credencial con identificador `MICROSERVICIOSCONSULTARCLIENTE`.
+Usa el módulo `CatalogoCredenciales`, del que consume la credencial con identificador `MICROSERVICIOSCONSULTARCLIENTE` (opcional, ver abajo).
 
 ## Modelo de datos
 
-- **`ClienteEntidad`** (`[Equisigner].[Cliente]`): `Id` (Guid), `Identificacion` (unico,
-  indexado, max 20), `Nombres`, `ApellidoPaterno`, `ApellidoMaterno`, `Provincia`, `Ciudad`,
-  `Direccion` (max 200 cada uno), mas auditoria (`IAuditable`) y borrado logico (`ISoftDelete`).
-  El saneamiento de valores por defecto que el legacy aplicaba en los setters de la entidad
-  (`"..."`, `"PICHINCHA"`, `"QUITO"`) se traslada al `Manejador` de `EditarCliente`, no a la
-  entidad.
-- **`ClienteCorrelacionIdEntidad`** (`[Equisigner].[ClienteCorrelacionId]`): mapea el `Id`
-  legacy (`long`) con el nuevo `Id` (`Guid`).
+- **`ClienteEntidad`** (`[Equisigner].[Cliente]`): `Id` (Guid), `Identificacion` (único, indexado, máx. 20), `Nombres`, `ApellidoPaterno`, `ApellidoMaterno`,
+  `Provincia`, `Ciudad`, `Direccion` (máx. 200 cada uno), más auditoría (`IAuditable`) y borrado lógico (`ISoftDelete`).
+  Los valores por defecto (`"..."`, `"PICHINCHA"`, `"QUITO"`) se aplican en el `Manejador` de `EditarCliente`, no en la entidad.
 
 ## Operaciones
 
-| Operacion | Metodo/Ruta | Equivalente legacy |
-|---|---|---|
-| `ObtenerClientePorIdentificacion` | `GET /api/equisigner/cliente/{identificacion}` | `Buscar(identificacion)` |
-| `ObtenerTodosClientes` | `GET /api/equisigner/cliente` | `BuscarCompleto()` |
-| `EditarCliente` | `PUT /api/equisigner/cliente` | `Guardar(cliente)` / `Modificar(cliente)` (unificados) |
-| `SincronizarClienteDesdeMicroservicio` | `POST /api/equisigner/cliente/sincronizar-microservicio` | `ConsultaMicroservicio(generar)` |
+| Operación | Método/Ruta |
+|---|---|
+| `ObtenerClientePorIdentificacion` | `GET /api/equisigner/cliente/{identificacion}` |
+| `ObtenerTodosClientes` | `GET /api/equisigner/cliente` |
+| `EditarCliente` | `PUT /api/equisigner/cliente` |
+| `SincronizarClienteDesdeMicroservicio` | `POST /api/equisigner/cliente/sincronizar-microservicio` |
 
-### `EditarCliente` (upsert unificado)
+### `EditarCliente` (upsert)
 
-En el legacy, `Guardar` y `Modificar` tenian logica practicamente identica (mismo upsert por
-`Identificacion`). Se unifican aqui en una sola operacion que busca por `Identificacion`; si
-existe, actualiza; si no, inserta. Aplica el saneamiento de valores por defecto
-(`Nombres`/`ApellidoPaterno`/`ApellidoMaterno`/`Direccion` -> `"..."`, `Provincia` ->
-`"PICHINCHA"`, `Ciudad` -> `"QUITO"` cuando vienen vacios).
+Busca por `Identificacion`; si existe, actualiza; si no, inserta. Aplica los valores por defecto (`Nombres`/`ApellidoPaterno`/`ApellidoMaterno`/`Direccion` → `"..."`,
+`Provincia` → `"PICHINCHA"`, `Ciudad` → `"QUITO"` cuando vienen vacíos).
 
 ### `SincronizarClienteDesdeMicroservicio`
 
-Equivalente a `ConsultaMicroservicio` del legacy:
+1. Busca la credencial `MICROSERVICIOSCONSULTARCLIENTE` con `ICatalogoCredencialesQueryService`.
+2. Si la credencial existe y tiene `Url`, consulta el microservicio por identificación con `IClienteMicroservicioClient` (POST con `Authorization: Bearer {Token}` si hay token).
+3. Combina los datos campo a campo, en este orden de preferencia: microservicio, cliente ya existente en la base local y datos recibidos en la trama (`solicitud.Cliente`).
+4. Persiste el resultado con la misma lógica de upsert de `EditarClienteManejador` (inyectado directamente, sin mediador).
 
-1. Obtiene la credencial `MICROSERVICIOSCONSULTARCLIENTE` via
-   `ICatalogoCredencialesQueryService` (modulo `CatalogoCredenciales`, Fase 2).
-2. Consulta el microservicio externo por identificacion via
-   `IClienteMicroservicioClient` (infraestructura, usa `IHttpService`).
-3. Si el microservicio responde codigo `"500"`, hace fallback a los datos ya existentes en la
-   BD local para esa identificacion.
-4. Persiste el resultado combinado via la misma logica de upsert de `EditarClienteManejador`
-   (inyectado directamente, sin mediador adicional).
+**El microservicio es una fuente de enriquecimiento, no un requisito.** Si la credencial no existe o no tiene `Url`, o si la llamada falla
+(`HttpRequestException`, `TaskCanceledException` o respuesta que no es JSON), el manejador registra un aviso en el log y continúa con los datos locales o recibidos;
+si no hay ninguno, el cliente se crea con los valores por defecto. Cuando el microservicio responde con código `"500"`, el cliente HTTP devuelve `null` y se aplica el mismo camino.
 
-## Infraestructura de integracion externa
+## Infraestructura de integración externa
 
-- **`IClienteMicroservicioClient`** / **`ClienteMicroservicioClient`**
-  (`src/Equisigner.Api/Features/Firmas/Cliente/Infraestructura/`): encapsula la llamada HTTP al
-  microservicio externo (equivalente a `Utilitarios/SolicitudREST.Post` del legacy), usando el
-  `IHttpService` generico ya existente en el repo. Aisla la integracion externa del Manejador
-  de negocio.
-- **`ClienteMicroservicioRespuestaDto`**: DTO de respuesta del microservicio externo
-  (`cli_nombre`, `cli_apellido1`, `cli_apellido2`, `cli_dir_detalle`, `cli_dir_cod_prov`,
-  `cli_dir_cod_ciudad`), equivalente a `Entidades/Microservicio/Cliente.cs` del legacy.
-
-## ETL
-
-Las definiciones ETL de este modulo estan en `ClienteEtlDefiniciones.cs` y se registran
-automaticamente en `EtlCatalogoTablas` (Fase 1 topologica: catalogo puro, sin FKs externas en
-BD; la dependencia con `CatalogoCredenciales` es unicamente de negocio en tiempo de ejecucion).
-El `Id` destino se calcula de forma deterministica con `HASHBYTES('MD5', ...)` sobre el `Id`
-legacy, igual que en los modulos [Estado](../Estado/EstadoImplementacion.md),
-[Aplicacion](../Aplicacion/AplicacionImplementacion.md) y
-[CatalogoCredenciales](../CatalogoCredenciales/CatalogoCredencialesImplementacion.md).
+- **`IClienteMicroservicioClient`** / **`ClienteMicroservicioClient`** (`src/Equisigner.Api/Features/Firmas/Cliente/Infraestructura/`): encapsula la llamada HTTP al
+  microservicio externo (POST con los parámetros que éste exige, no un GET simple por identificación) usando `IHttpClientFactory`, con cabeceras por solicitud
+  (`Accept: application/json`, `User-Agent: Equisigner`). Aísla la integración del manejador de negocio.
+- **`ClienteMicroservicioRespuestaDto`**: DTO de respuesta del microservicio (`cli_nombre`, `cli_apellido1`, `cli_apellido2`, `cli_dir_detalle`, `cli_dir_cod_prov`, `cli_dir_cod_ciudad`).
 
 ## Migraciones
 
-Tablas creadas por la migracion EF Core `Fase3_Cliente` sobre `BddEquisignerContext` (ver
-`Infrastructure/Persistence/Migrations/`).
+Tablas creadas por la migración `Inicial` sobre `BddEquisignerContext` (ver `Infrastructure/Persistence/Migrations/`).

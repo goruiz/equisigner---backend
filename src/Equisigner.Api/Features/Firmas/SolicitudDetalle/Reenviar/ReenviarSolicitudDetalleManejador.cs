@@ -7,8 +7,7 @@ using Equisigner.Core.Utilitarios;
 namespace Equisigner.Features.Firmas.SolicitudDetalle.Reenviar;
 
 /// <summary>
-/// Equivalente al legacy <c>SolicitudDetalle.ReEnviar(guid, emailPrincipal, emailNotificacion)</c>
-/// (Modelos/SolicitudDetalle.cs): busca el detalle de solicitud por guid con estado "Guardado" y
+/// Busca el detalle de solicitud por guid con estado "Guardado" y
 /// SolicitudValida == 0, y reenvia el correo de notificacion al email principal y de notificacion.
 /// </summary>
 public class ReenviarSolicitudDetalleManejador(
@@ -19,13 +18,7 @@ public class ReenviarSolicitudDetalleManejador(
     {
         await using var dbContext = await fabricaContexto.CrearDbContextEquisignerAsync();
 
-        var estadoGuardadoId = await dbContext.Estados
-            .Where(e => e.IdLegacy == ConstantesLegacy.Estados.Guardado)
-            .Select(e => e.Id)
-            .FirstOrDefaultAsync(cancellationToken);
-
-        if (estadoGuardadoId == Guid.Empty)
-            throw new NotFoundAppException("Estado 'Guardado' no encontrado en la correlacion de estados.");
+        var estadoGuardadoId = await dbContext.ObtenerEstadoIdAsync(CodigosCatalogo.Estados.Guardado, cancellationToken);
 
         var detalle = await dbContext.SolicitudesDetalle
             .Include(d => d.Solicitud)
@@ -51,10 +44,6 @@ public class ReenviarSolicitudDetalleManejador(
             UrlFirma = detalle.UrlFirma ?? string.Empty
         }, cancellationToken);
 
-        return new ReenviarSolicitudDetalleRespuestaDto
-        {
-            Enviado = true,
-            Mensaje = "Éxito"
-        };
+        return new ReenviarSolicitudDetalleRespuestaDto { Enviado = true };
     }
 }

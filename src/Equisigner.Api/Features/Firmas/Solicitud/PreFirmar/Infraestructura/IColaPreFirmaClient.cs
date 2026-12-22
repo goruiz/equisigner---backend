@@ -2,8 +2,7 @@ namespace Equisigner.Features.Firmas.Solicitud.PreFirmar.Infraestructura;
 
 /// <summary>
 /// Cliente de infraestructura para encolar mensajes de pre-firma en Azure Service Bus,
-/// equivalente a los bloques ServiceBusClient/ServiceBusSender usados en
-/// Modelos/Firma.cs::PreFirmar y PreFirmarMasivos del legacy Equisigner.
+/// para la firma individual y la masiva.
 /// </summary>
 public interface IColaPreFirmaClient
 {

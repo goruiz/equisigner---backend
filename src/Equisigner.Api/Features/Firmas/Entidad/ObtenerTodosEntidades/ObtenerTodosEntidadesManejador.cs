@@ -17,7 +17,7 @@ public class ObtenerTodosEntidadesManejador(IFabricaContextoBaseDatos fabricaCon
             .Select(e => new ObtenerTodosEntidadesRespuestaDto
             {
                 Id = e.Id,
-                IdLegacy = e.IdLegacy,
+                Codigo = e.Codigo,
                 Descripcion = e.Descripcion,
                 Otp = e.Otp,
                 MesesVigencia = e.MesesVigencia,

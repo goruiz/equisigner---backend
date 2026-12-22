@@ -5,8 +5,7 @@ using Equisigner.Core.Excepciones;
 namespace Equisigner.Features.Varios.HtmlToPdf;
 
 /// <summary>
-/// Equivalente al legacy <c>Utilitarios/HtmlToPDF.cs::ConvertirInterno</c> (expuesto en el
-/// legacy via VariosController.HtmlToPDF), expuesto ahora como endpoint publico independiente
+/// Convierte HTML a PDF, expuesto como endpoint publico independiente
 /// para consumidores que necesiten convertir HTML a PDF sin pasar por el flujo de creacion de
 /// solicitud. Reutiliza el mismo cliente Gotenberg ya usado en CrearSolicitudManejador.
 /// </summary>

@@ -10,7 +10,7 @@ La raíz de archivos permanece en appsettings por ambiente mediante `FIRMA_MASIV
 
 ## Alta de un tipo de documento
 
-El `Id` de `Entidad` puede variar entre ambientes. Debe buscarse por `IdLegacy` o por descripción en cada ambiente y utilizar el GUID encontrado para la configuración.
+El `Id` de `Entidad` puede variar entre ambientes. Debe buscarse por `Codigo` o por descripción en cada ambiente y utilizar el GUID encontrado para la configuración.
 
 Ejemplo para Formulario 107:
 

@@ -12,10 +12,8 @@ using Equisigner.Core.Utilitarios;
 namespace Equisigner.Features.Firmas.Solicitud.CrearSolicitudAcreditada;
 
 /// <summary>
-/// Equivalente al legacy <c>Solicitud.GenerarAcreditada</c> (Modelos/Solicitud.cs): genera una
-/// solicitud de firma certificada (acreditada/biometrica) delegando la creacion en ECLISOFT
-/// Onboarding (equivalente a <c>Firma.CrearSolicitudOnboarding</c> / <c>SolicitudREST.PostFormDataFileOnboarding</c>
-/// del legacy), en lugar del flujo estandar de ECLISOFT.
+/// Genera una solicitud de firma certificada (acreditada/biometrica) delegando la creacion en ECLISOFT
+/// Onboarding, en lugar del flujo estandar de ECLISOFT.
 /// </summary>
 public class CrearSolicitudAcreditadaManejador(
     IFabricaContextoBaseDatos fabricaContexto,
@@ -36,8 +34,7 @@ public class CrearSolicitudAcreditadaManejador(
         if (!resultado.IsValid)
             throw new ValidacionAppException(resultado.Errors);
 
-        // Equivalente a modeloCliente.ConsultaMicroservicio(...) del legacy: se ejecuta fuera de
-        // la transaccion de Solicitud/Documento, ya que administra su propio DbContext.
+        // Se ejecuta fuera de la transaccion de Solicitud/Documento, ya que administra su propio DbContext.
         await sincronizarClienteManejador.EjecutarAsync(new SincronizarClienteDesdeMicroservicioSolicitudDto
         {
             Identificacion = solicitud.Identificacion
@@ -45,13 +42,12 @@ public class CrearSolicitudAcreditadaManejador(
 
         await using var dbContext = await fabricaContexto.CrearDbContextEquisignerAsync();
 
-        var entidad = await dbContext.EntidadesFirma.FirstOrDefaultAsync(e => e.IdLegacy == solicitud.EntidadId, cancellationToken)
-            ?? throw new ReglaNegocioException("No se encontro la entidad de firma especificada.");
+        var entidad = await dbContext.EntidadesFirma.FirstOrDefaultAsync(e => e.Id == solicitud.EntidadId, cancellationToken)
+            ?? throw new NotFoundAppException("No se encontro la entidad de firma especificada.");
 
         var cliente = await dbContext.Clientes
             .FirstOrDefaultAsync(c => c.Identificacion == solicitud.Identificacion, cancellationToken);
 
-        // Equivalente a Firma.AutenticarOnboarding() del legacy.
         var credencialAutenticacion = await catalogoCredencialesQueryService.BuscarPorIdentificadorAsync(IdentificadorAutenticacionOnboarding, cancellationToken)
             ?? throw new ReglaNegocioException($"No se encontro la credencial '{IdentificadorAutenticacionOnboarding}' en el catalogo.");
 
@@ -66,8 +62,7 @@ public class CrearSolicitudAcreditadaManejador(
 
         var token = autenticacion.Datos.IdToken;
 
-        // Equivalente a Firma.CrearSolicitudOnboarding(...) / SolicitudREST.PostFormDataFileOnboarding
-        // del legacy: sube el documento y los datos del cliente en una sola llamada.
+        // Sube el documento y los datos del cliente en una sola llamada.
         var credencialGenerarFirma = await catalogoCredencialesQueryService.BuscarPorIdentificadorAsync(IdentificadorGenerarFirmaOnboarding, cancellationToken)
             ?? throw new ReglaNegocioException($"No se encontro la credencial '{IdentificadorGenerarFirmaOnboarding}' en el catalogo.");
 
@@ -95,13 +90,7 @@ public class CrearSolicitudAcreditadaManejador(
         if (!subidaOnboarding.Exitoso || subidaOnboarding.Datos is null || !subidaOnboarding.Datos.Resultado)
             throw new ReglaNegocioException($"Fallo la generacion de la solicitud Onboarding en ECLISOFT: {subidaOnboarding.Mensaje ?? subidaOnboarding.Datos?.Detalle}");
 
-        var estadoEnviadoId = await dbContext.Estados
-            .Where(e => e.IdLegacy == ConstantesLegacy.Estados.Enviado)
-            .Select(e => e.Id)
-            .FirstOrDefaultAsync(cancellationToken);
-
-        if (estadoEnviadoId == Guid.Empty)
-            throw new NotFoundAppException("Estado 'Enviado' no encontrado en la correlacion de estados.");
+        var estadoEnviadoId = await dbContext.ObtenerEstadoIdAsync(CodigosCatalogo.Estados.Enviado, cancellationToken);
 
         await using var transaccion = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         var rutasEscritas = new List<string>();
@@ -145,8 +134,7 @@ public class CrearSolicitudAcreditadaManejador(
             await dbContext.SaveChangesAsync(cancellationToken);
             await transaccion.CommitAsync(cancellationToken);
 
-            // Equivalente a Notificaciones.EnviarCorreoElectronico(tipo: 1) del legacy cuando
-            // GenerarFirma.EnvioLink == 1: best-effort, no interrumpe la creacion.
+            // Notificacion por correo cuando EnvioLink == 1: best-effort, no interrumpe la creacion.
             if (solicitud.EnvioLink == 1)
             {
                 try

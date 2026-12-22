@@ -80,15 +80,13 @@ public static class Mapeadores
     public static PaginaGestion<TContrato> APagina<TOrigen, TContrato>(this ResultadoPaginado<TOrigen> r, Func<TOrigen, TContrato> mapa) =>
         new(r.Total, r.Pagina, r.TamanoPagina, r.Elementos.Select(mapa).ToList());
 
-    /// <summary>Catálogo de estados: solo los que tienen identificador numérico público (<c>IdLegacy</c>).</summary>
+    /// <summary>Catálogo de estados ordenado por descripción.</summary>
     public static List<CatalogoContrato> ACatalogo(this IEnumerable<ObtenerTodosEstadosRespuestaDto> estados) =>
-        estados.Where(e => e.IdLegacy.HasValue).OrderBy(e => e.IdLegacy)
-            .Select(e => new CatalogoContrato(e.IdLegacy.Value, e.Descripcion)).ToList();
+        estados.OrderBy(e => e.Descripcion).Select(e => new CatalogoContrato(e.Id, e.Descripcion)).ToList();
 
-    /// <summary>Catálogo de entidades: solo las que tienen identificador numérico público (<c>IdLegacy</c>).</summary>
+    /// <summary>Catálogo de entidades ordenado por descripción.</summary>
     public static List<CatalogoContrato> ACatalogo(this IEnumerable<ObtenerTodosEntidadesRespuestaDto> entidades) =>
-        entidades.Where(e => e.IdLegacy.HasValue).OrderBy(e => e.Descripcion).ThenBy(e => e.IdLegacy)
-            .Select(e => new CatalogoContrato(e.IdLegacy.Value, e.Descripcion)).ToList();
+        entidades.OrderBy(e => e.Descripcion).Select(e => new CatalogoContrato(e.Id, e.Descripcion)).ToList();
 
     public static SolicitudItemContrato AItem(this BuscarSolicitudesPaginadoRespuestaDto s) => new(
         s.Id.ToString(),
@@ -96,22 +94,21 @@ public static class Mapeadores
             s.Id.ToString(), s.Codigo ?? "", s.Identificacion ?? "", s.Celular ?? "", s.Email ?? "", s.Usuario ?? "",
             s.FechaIngreso, s.FechaVigencia, s.IngresoGestorDocumental ?? 0, s.SignUuid ?? "", s.DocId ?? "",
             s.UrlFirma ?? "", s.MotivoRechazo ?? "", s.SolicitudValida ?? 0,
-            new CatalogoContrato(s.EstadoIdLegacy ?? 0, s.EstadoDescripcion ?? ""),
-            new CatalogoContrato(s.EntidadIdLegacy ?? 0, s.EntidadDescripcion ?? ""),
-            s.TipoId is null ? null : new CatalogoContrato(s.TipoIdLegacy ?? 0, s.TipoDescripcion ?? ""),
+            new CatalogoContrato(s.EstadoId, s.EstadoDescripcion ?? ""),
+            new CatalogoContrato(s.EntidadId, s.EntidadDescripcion ?? ""),
+            s.TipoId is { } tipoId ? new CatalogoContrato(tipoId, s.TipoDescripcion ?? "") : null,
             s.Detalles.Select(d => new SolicitudDetalleContrato(
                 d.Id.ToString(), d.Orden ?? 0, d.Email ?? "",
-                new CatalogoContrato(d.EstadoIdLegacy ?? 0, d.EstadoDescripcion ?? ""))).ToList()));
+                new CatalogoContrato(d.EstadoId ?? Guid.Empty, d.EstadoDescripcion ?? ""))).ToList()));
 
-    public static SolicitudBasicaContrato ABasica(this BuscarSolicitudUnicaSinDocumentoDatosDto d)
+    public static SolicitudBasicaContrato ABasica(this BuscarSolicitudUnicaSinDocumentoRespuestaDto s)
     {
-        var s = d.Solicitud;
         return new SolicitudBasicaContrato(
-            d.SolicitudId.ToString(),
+            s.IdDependiente.ToString(),
             new SolicitudBasicaDetalleContrato(
                 s.Id.ToString(),
-                new CatalogoContrato(s.Estado?.Id ?? 0, s.Estado?.Descipcion ?? ""),
-                new CatalogoContrato(s.Entidad?.Id ?? 0, s.Entidad?.Descipcion ?? ""),
+                new CatalogoContrato(s.Estado?.Id ?? Guid.Empty, s.Estado?.Descripcion ?? ""),
+                new CatalogoContrato(s.Entidad?.Id ?? Guid.Empty, s.Entidad?.Descripcion ?? ""),
                 s.Email ?? "", s.Celular ?? "", s.FechaIngreso, s.UrlFirma ?? "",
                 new Dictionary<string, string>()));
     }

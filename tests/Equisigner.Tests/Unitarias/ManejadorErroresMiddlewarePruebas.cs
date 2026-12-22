@@ -82,6 +82,15 @@ public sealed class ManejadorErroresMiddlewarePruebas
     }
 
     [Fact]
+    public async Task SolicitudHttpMalFormada_Responde400()
+    {
+        var (estado, cuerpo) = await EjecutarAsync(new BadHttpRequestException("Failed to read parameter"));
+
+        Assert.Equal(400, estado);
+        Assert.DoesNotContain("Failed to read", cuerpo.ToString());
+    }
+
+    [Fact]
     public async Task SinExcepcion_NoModificaLaRespuesta()
     {
         var contexto = new DefaultHttpContext();

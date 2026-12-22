@@ -4,8 +4,7 @@ public static class SincronizarClienteDesdeMicroservicioPuntoEntrada
 {
     /// <summary>
     /// POST /api/equisigner/cliente/sincronizar-microservicio - Consulta el microservicio
-    /// externo de clientes y sincroniza (upsert) el resultado en la BD local. Equivalente a
-    /// ConsultaMicroservicio del legacy Equisigner.
+    /// externo de clientes y sincroniza (upsert) el resultado en la BD local.
     /// </summary>
     public static RouteGroupBuilder MapSincronizarClienteDesdeMicroservicioPuntoEntrada(this RouteGroupBuilder grupo)
     {

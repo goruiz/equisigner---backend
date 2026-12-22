@@ -8,8 +8,7 @@ using Equisigner.Core.Dominio;
 namespace Equisigner.Features.Firmas.Solicitud.Reproceso;
 
 /// <summary>
-/// Registro de un reproceso de firma solicitado manualmente sobre una Solicitud fallida,
-/// migrado desde el sistema legacy Equisigner (tabla original "Reproceso").
+/// Registro de un reproceso de firma solicitado manualmente sobre una Solicitud fallida.
 /// </summary>
 [Table("Reproceso", Schema = "Equisigner")]
 [Index(nameof(EntidadId))]

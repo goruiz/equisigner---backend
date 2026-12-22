@@ -6,29 +6,17 @@ public class RechazarSolicitudValidador : AbstractValidator<RechazarSolicitudSol
 {
     public RechazarSolicitudValidador()
     {
-        RuleFor(x => x.Guid)
+        RuleFor(x => x.SolicitudId)
             .NotEmpty()
-            .WithMessage("El campo Guid es obligatorio.");
-
-        RuleFor(x => x)
-            .Must(x => x.Entidad.HasValue || x.EntidadId.HasValue || x.EntidadGuid.HasValue)
-            .WithMessage("Debe proporcionar Entidad, EntidadId o EntidadGuid.");
-
-        RuleFor(x => x.Entidad)
-            .GreaterThan(0).When(x => x.Entidad.HasValue)
-            .WithMessage("El campo Entidad debe ser mayor que cero.");
+            .WithMessage("El campo SolicitudId es obligatorio.");
 
         RuleFor(x => x.EntidadId)
-            .GreaterThan(0).When(x => x.EntidadId.HasValue)
-            .WithMessage("El campo EntidadId debe ser mayor que cero.");
-
-        RuleFor(x => x.EntidadGuid)
-            .NotEqual(Guid.Empty).When(x => x.EntidadGuid.HasValue)
-            .WithMessage("El campo EntidadGuid debe ser valido.");
+            .NotEmpty()
+            .WithMessage("El campo EntidadId es obligatorio.");
 
         RuleFor(x => x.SubEntidadId)
-            .GreaterThanOrEqualTo(0).When(x => x.SubEntidadId.HasValue)
-            .WithMessage("El campo SubEntidadId no puede ser negativo.");
+            .NotEqual(Guid.Empty).When(x => x.SubEntidadId.HasValue)
+            .WithMessage("El campo SubEntidadId debe ser un identificador valido.");
 
         RuleFor(x => x.Identificacion)
             .NotEmpty()

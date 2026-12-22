@@ -1,7 +1,6 @@
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using Equisigner.Features.Firmas.Redireccion.EnviarRedireccionSolicitud;
-using Equisigner.Features.Firmas.Solicitud.ObtenerSolicitudPorGuid;
 using Equisigner.Infrastructure.Persistence;
 using Equisigner.Core.Excepciones;
 using Equisigner.Core.Utilitarios;
@@ -9,10 +8,9 @@ using Equisigner.Core.Utilitarios;
 namespace Equisigner.Features.Firmas.Solicitud.AnularSolicitud;
 
 /// <summary>
-/// Equivalente al legacy <c>Solicitud.Anular(identificacion, entidadId)</c> y
-/// <c>Solicitud.AnularGuid(guid)</c> (Modelos/Solicitud.cs): comparten la logica de creacion
-/// de la solicitud hija con estado "Cancelado". <c>EjecutarAsync</c> busca la ultima solicitud
-/// vigente por Identificacion+EntidadId y <c>EjecutarPorGuidAsync</c> busca por Id exacto.
+/// Anula una solicitud creando una nueva solicitud "hija" con estado Cancelado.
+/// <c>EjecutarAsync</c> anula la ultima solicitud vigente por Identificacion + Entidad y
+/// <c>EjecutarPorGuidAsync</c> anula una solicitud por su Id exacto.
 /// No envia notificacion, solo ejecuta la redireccion (Resultado = "Cancelado").
 /// </summary>
 public class AnularSolicitudManejador(
@@ -21,54 +19,7 @@ public class AnularSolicitudManejador(
     IValidator<AnularSolicitudGuidSolicitudDto> validadorGuid,
     EnviarRedireccionSolicitudManejador enviarRedireccionManejador)
 {
-    public async Task<RespuestaEnvelopeDto<AnularSolicitudRespuestaDto>> EjecutarAsync(AnularSolicitudSolicitudDto solicitud)
-    {
-        try
-        {
-            return Exito(await AnularAsync(solicitud));
-        }
-        catch (Exception e)
-        {
-            return Error(e);
-        }
-    }
-
-    public async Task<RespuestaEnvelopeDto<AnularSolicitudRespuestaDto>> EjecutarPorGuidAsync(AnularSolicitudGuidSolicitudDto solicitud)
-    {
-        try
-        {
-            return Exito(await AnularPorGuidAsync(solicitud));
-        }
-        catch (NotFoundAppException)
-        {
-            return new RespuestaEnvelopeDto<AnularSolicitudRespuestaDto>
-            {
-                Codigo = 500,
-                Mensaje = "No se encontraron datos con el código de solicitud",
-                Datos = null
-            };
-        }
-        catch (Exception e)
-        {
-            return Error(e);
-        }
-    }
-
-    private static RespuestaEnvelopeDto<AnularSolicitudRespuestaDto> Exito(AnularSolicitudRespuestaDto datos) => new()
-    {
-        Codigo = 200,
-        Mensaje = "Éxito",
-        Datos = datos
-    };
-
-    private static RespuestaEnvelopeDto<AnularSolicitudRespuestaDto> Error(Exception e) => new()
-    {
-        Codigo = 500,
-        Mensaje = "Error al anular solicitud: " + e.Message,
-        Datos = null
-    };
-
-    private async Task<AnularSolicitudRespuestaDto> AnularAsync(AnularSolicitudSolicitudDto solicitud)
+    public async Task<AnularSolicitudRespuestaDto> EjecutarAsync(AnularSolicitudSolicitudDto solicitud)
     {
         var resultado = await validador.ValidateAsync(solicitud);
         if (!resultado.IsValid)
@@ -76,41 +27,28 @@ public class AnularSolicitudManejador(
 
         await using var dbContext = await fabricaContexto.CrearDbContextEquisignerAsync();
 
-        var entidadId = await dbContext.EntidadesFirma
-            .Where(e => e.IdLegacy == solicitud.EntidadId)
-            .Select(e => e.Id)
-            .FirstOrDefaultAsync();
+        if (!await dbContext.EntidadesFirma.AnyAsync(e => e.Id == solicitud.EntidadId))
+            throw new NotFoundAppException("No se encontro la entidad de firma especificada.");
 
-        if (entidadId == Guid.Empty)
-            throw new ReglaNegocioException("No se encontro la entidad de firma especificada.");
-
-        Guid? subEntidadId = null;
-        if (solicitud.SubEntidadId.HasValue && solicitud.SubEntidadId.Value > 0)
-        {
-            subEntidadId = await dbContext.EntidadesFirma
-                .Where(e => e.IdLegacy == solicitud.SubEntidadId.Value)
-                .Select(e => (Guid?)e.Id)
-                .FirstOrDefaultAsync()
-                ?? throw new ReglaNegocioException("No se encontro la sub-entidad de firma especificada.");
-        }
+        if (solicitud.SubEntidadId.HasValue
+            && !await dbContext.EntidadesFirma.AnyAsync(e => e.Id == solicitud.SubEntidadId.Value))
+            throw new NotFoundAppException("No se encontro la sub-entidad de firma especificada.");
 
         var consulta = dbContext.Solicitudes
-            .Where(s => s.Identificacion == solicitud.Identificacion && s.EntidadId == entidadId);
+            .Where(s => s.Identificacion == solicitud.Identificacion && s.EntidadId == solicitud.EntidadId);
 
-        if (subEntidadId.HasValue)
-            consulta = consulta.Where(s => s.SubEntidadId == subEntidadId);
+        if (solicitud.SubEntidadId.HasValue)
+            consulta = consulta.Where(s => s.SubEntidadId == solicitud.SubEntidadId);
 
         var solicitudOriginal = await consulta
             .OrderByDescending(s => s.FechaVigencia)
-            .FirstOrDefaultAsync();
-
-        if (solicitudOriginal is null)
-            throw new NotFoundAppException("Solicitud", $"{solicitud.Identificacion}/{solicitud.EntidadId}");
+            .FirstOrDefaultAsync()
+            ?? throw new NotFoundAppException("Solicitud", $"{solicitud.Identificacion}/{solicitud.EntidadId}");
 
         return await CrearSolicitudCanceladaAsync(dbContext, solicitudOriginal);
     }
 
-    private async Task<AnularSolicitudRespuestaDto> AnularPorGuidAsync(AnularSolicitudGuidSolicitudDto solicitud)
+    public async Task<AnularSolicitudRespuestaDto> EjecutarPorGuidAsync(AnularSolicitudGuidSolicitudDto solicitud)
     {
         var resultado = await validadorGuid.ValidateAsync(solicitud);
         if (!resultado.IsValid)
@@ -118,13 +56,10 @@ public class AnularSolicitudManejador(
 
         await using var dbContext = await fabricaContexto.CrearDbContextEquisignerAsync();
 
-        var solicitudOriginal = await dbContext.Solicitudes
-            .FirstOrDefaultAsync(s => s.Id == solicitud.Guid);
+        var solicitudOriginal = await dbContext.Solicitudes.FirstOrDefaultAsync(s => s.Id == solicitud.SolicitudId)
+            ?? throw new NotFoundAppException("Solicitud", solicitud.SolicitudId);
 
-        if (solicitudOriginal is null)
-            throw new NotFoundAppException("Solicitud", solicitud.Guid);
-
-        // Equivalente a ActualizarSolicitudValida(guid) del legacy (solo en AnularGuid).
+        // Solo al anular por Id se marca la solicitud original como valida.
         solicitudOriginal.SolicitudValida = 1;
 
         return await CrearSolicitudCanceladaAsync(dbContext, solicitudOriginal);
@@ -134,19 +69,13 @@ public class AnularSolicitudManejador(
         BddEquisignerContext dbContext,
         SolicitudEntidad solicitudOriginal)
     {
-        var entidad = await dbContext.EntidadesFirma
-            .FirstOrDefaultAsync(e => e.Id == solicitudOriginal.EntidadId);
+        var mesesVigencia = await dbContext.EntidadesFirma
+            .Where(e => e.Id == solicitudOriginal.EntidadId)
+            .Select(e => (int?)e.MesesVigencia)
+            .FirstOrDefaultAsync()
+            ?? throw new NotFoundAppException($"No se encontro la entidad '{solicitudOriginal.EntidadId}'.");
 
-        if (entidad is null)
-            throw new ValidacionAppException($"No se encontro la Entidad con Id '{solicitudOriginal.EntidadId}'.");
-
-        var estadoCanceladoId = await dbContext.Estados
-            .Where(e => e.IdLegacy == ConstantesLegacy.Estados.Cancelado)
-            .Select(e => e.Id)
-            .FirstOrDefaultAsync();
-
-        if (estadoCanceladoId == Guid.Empty)
-            throw new NotFoundAppException("Estado 'Cancelado' no encontrado en la correlacion de estados.");
+        var estadoCanceladoId = await dbContext.ObtenerEstadoIdAsync(CodigosCatalogo.Estados.Cancelado);
 
         await using var transaccion = await dbContext.Database.BeginTransactionAsync();
 
@@ -166,7 +95,7 @@ public class AnularSolicitudManejador(
                 Email = string.Empty,
                 Celular = string.Empty,
                 FechaIngreso = fechaActual,
-                FechaVigencia = fechaActual.AddMonths(entidad.MesesVigencia),
+                FechaVigencia = fechaActual.AddMonths(mesesVigencia),
                 IngresoGestorDocumental = 0,
                 SignUuid = string.Empty,
                 DocId = string.Empty,
@@ -176,7 +105,7 @@ public class AnularSolicitudManejador(
                 Usuario = solicitudOriginal.Usuario
             };
 
-            await dbContext.Solicitudes.AddAsync(nuevaSolicitud);
+            dbContext.Solicitudes.Add(nuevaSolicitud);
             await dbContext.SaveChangesAsync();
             await transaccion.CommitAsync();
 
@@ -193,22 +122,14 @@ public class AnularSolicitudManejador(
             return new AnularSolicitudRespuestaDto
             {
                 Id = nuevaSolicitud.Id,
-                EstadoId = ConstantesLegacy.Estados.Cancelado,
-                EntidadId = entidad.IdLegacy ?? 0,
+                SolicitudOriginalId = solicitudOriginal.Id,
+                EstadoId = nuevaSolicitud.EstadoId,
+                EntidadId = nuevaSolicitud.EntidadId,
+                SubEntidadId = nuevaSolicitud.SubEntidadId,
                 Codigo = nuevaSolicitud.Codigo,
-                IdDependiente = nuevaSolicitud.IdDependiente,
                 Identificacion = nuevaSolicitud.Identificacion,
-                Email = nuevaSolicitud.Email,
-                EmailNotificantes = string.Empty,
-                Celular = nuevaSolicitud.Celular,
                 FechaIngreso = nuevaSolicitud.FechaIngreso,
-                FechaVigencia = nuevaSolicitud.FechaVigencia,
-                IngresoGestorDocumental = nuevaSolicitud.IngresoGestorDocumental,
-                SignUuid = nuevaSolicitud.SignUuid,
-                DocId = nuevaSolicitud.DocId,
-                UrlFirma = nuevaSolicitud.UrlFirma,
-                MotivoRechazo = nuevaSolicitud.MotivoRechazo,
-                SolicitudValida = nuevaSolicitud.SolicitudValida
+                FechaVigencia = nuevaSolicitud.FechaVigencia
             };
         }
         catch (Exception)

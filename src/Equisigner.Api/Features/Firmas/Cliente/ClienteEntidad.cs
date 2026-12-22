@@ -6,10 +6,9 @@ using Equisigner.Core.Dominio;
 namespace Equisigner.Features.Firmas.Cliente;
 
 /// <summary>
-/// Cliente de firmas electronicas migrado desde el sistema legacy Equisigner.
-/// El saneamiento de valores por defecto ("...", "PICHINCHA", "QUITO") que el legacy aplicaba
-/// en los setters de la entidad se traslada al Validador/Manejador de cada operacion
-/// (ej. <c>EditarCliente</c>), no a la entidad.
+/// Cliente de firmas electronicas.
+/// El saneamiento de valores por defecto ("...", "PICHINCHA", "QUITO") se aplica en el
+/// Manejador de cada operacion (ej. <c>EditarCliente</c>), no en la entidad.
 /// </summary>
 [Table("Cliente", Schema = "Equisigner")]
 [Index(nameof(Identificacion), IsUnique = true)]

@@ -9,7 +9,7 @@ namespace Equisigner.Features.FirmaMasiva.Envios.Salida;
 
 /// <summary>
 /// Copia a la carpeta OUT del tipo de documento el PDF firmado de una fila de Firma Masiva, cuando EquiSigner
-/// notifica la firma (equivalente al legacy RespuestaFirmaDocumentos.guardarPDFenCarpeta). Es idempotente:
+/// notifica la firma. Es idempotente:
 /// una fila ya copiada no se vuelve a copiar. Sus errores se propagan al manejador de firma, que solo los registra.
 /// </summary>
 public sealed class ObservadorSalidaFirmaMasiva(

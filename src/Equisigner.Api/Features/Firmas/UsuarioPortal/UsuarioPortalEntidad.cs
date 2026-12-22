@@ -5,10 +5,8 @@ using Equisigner.Core.Dominio;
 namespace Equisigner.Features.Firmas.UsuarioPortal;
 
 /// <summary>
-/// Usuario del portal administrativo/interno de Equisigner, migrado desde el sistema legacy
-/// (tabla original "UsuarioPortal"). Referenciado por <c>UsuarioPortalMenuEntidad</c> para el
-/// control de acceso a las opciones de menu. Solo lectura desde la API por ahora; se mantiene
-/// sincronizado via el motor ETL de <see cref="EtlMigracionDatos"/>.
+/// Usuario del portal administrativo/interno de Equisigner. Referenciado por <c>UsuarioPortalMenuEntidad</c> para el
+/// control de acceso a las opciones de menu. Solo lectura desde la API por ahora.
 /// </summary>
 [Table("UsuarioPortal", Schema = "Equisigner")]
 public class UsuarioPortalEntidad : ISoftDelete, IAuditable

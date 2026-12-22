@@ -6,18 +6,9 @@ using Equisigner.Core.Utilitarios;
 namespace Equisigner.Features.Firmas.Solicitud.Documento.SubirDocumentoGestorDocumental;
 
 /// <summary>
-/// Sube un Documento firmado al Gestor Documental externo, equivalente al bloque
-/// <c>if (entidad.SubirGestorDocumental.Equals(1)) { ... modeloGestorDocumental.SubirDocumento(...) }</c>
-/// del legacy Equisigner (<c>Modelos/SolicitudDetalle.cs</c> / <c>Modelos/Solicitud.cs</c>).
-/// Ademas del armado generico de trama (placeholders propios del documento/cliente), enriquece
-/// la trama con datos consultados via <c>IConsultaCrmClient</c> para las entidades legacy
-/// Finiquito (15), Poliza (19) y PolizaVida (14), equivalente al bloque
-/// <c>if (entidad.Id.Equals(Constantes.Entidad.Finiquito/Poliza/PolizaVida)) { ... }</c> de
-/// <c>Modelos/GestorDocumental.cs::SubirDocumento</c>.
-/// NOTA DE ALCANCE: <c>ProcesarFormularioEpower</c> y <c>ProcesarFormularioProveedorMdm</c> del
-/// legacy <c>IConexionExterna</c> no forman parte de este flujo de subida documental (pertenecen
-/// a otros disparadores de <c>Modelos/Redireccion.cs</c>/<c>Modelos/Solicitud.cs</c>) y quedan
-/// pendientes para una iteracion futura.
+/// Sube un Documento firmado al Gestor Documental externo. Ademas del armado generico de trama (placeholders propios
+/// del documento/cliente), enriquece la trama con datos consultados via <c>IConsultaCrmClient</c> para las entidades
+/// Finiquito, Poliza y PolizaVida (ver <see cref="CodigosCatalogo.Entidades"/>).
 /// Es best-effort: cualquier fallo se registra pero no debe interrumpir el flujo de firma.
 /// </summary>
 public class SubirDocumentoGestorDocumentalManejador(
@@ -30,7 +21,7 @@ public class SubirDocumentoGestorDocumentalManejador(
     private const string IdentificadorConsultaPoliza = "CONSULTAINFORMACIONPOLIZA";
     private const string IdentificadorConsultaPolizaVida = "CONSULTAINFORMACIONPOLIZAVIDA";
 
-    public async Task<(bool Exitoso, string? Mensaje)> EjecutarAsync(EntidadFirmaEntidad entidad, SubirDocumentoGestorDocumentalDto documento, long entidadIdLegacy, CancellationToken cancellationToken = default)
+    public async Task<(bool Exitoso, string? Mensaje)> EjecutarAsync(EntidadFirmaEntidad entidad, SubirDocumentoGestorDocumentalDto documento, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(entidad.TramaSubidaGestorDocumental))
             return (false, "La entidad no tiene configurada la trama de subida del gestor documental.");
@@ -50,11 +41,11 @@ public class SubirDocumentoGestorDocumentalManejador(
             .Replace("[EXTENSION_ARCHIVO]", documento.ExtensionArchivo)
             .Replace("[ARCHIVO]", documento.ArchivoBase64);
 
-        trama = entidadIdLegacy switch
+        trama = entidad.Codigo switch
         {
-            ConstantesLegacy.Entidad.Finiquito => await EnriquecerFiniquitoAsync(trama, documento, cancellationToken),
-            ConstantesLegacy.Entidad.Poliza => await EnriquecerPolizaAsync(trama, documento, cancellationToken),
-            ConstantesLegacy.Entidad.PolizaVida => await EnriquecerPolizaVidaAsync(trama, documento, cancellationToken),
+            CodigosCatalogo.Entidades.Finiquito => await EnriquecerFiniquitoAsync(trama, documento, cancellationToken),
+            CodigosCatalogo.Entidades.Poliza => await EnriquecerPolizaAsync(trama, documento, cancellationToken),
+            CodigosCatalogo.Entidades.PolizaVida => await EnriquecerPolizaVidaAsync(trama, documento, cancellationToken),
             _ => trama
         };
 
@@ -62,10 +53,7 @@ public class SubirDocumentoGestorDocumentalManejador(
             credencial.Url ?? string.Empty, credencial.Token ?? string.Empty, credencial.Token2 ?? string.Empty, trama, cancellationToken);
     }
 
-    /// <summary>
-    /// Equivalente al bloque <c>if (entidad.Id.Equals(Constantes.Entidad.Finiquito)) { ... }</c>
-    /// de <c>Modelos/GestorDocumental.cs</c>, usando <c>modeloConexionExterna.ConsultarDatosFiniquito</c>.
-    /// </summary>
+    /// <summary>Completa la trama con los datos del finiquito consultados en el CRM.</summary>
     private async Task<string> EnriquecerFiniquitoAsync(string trama, SubirDocumentoGestorDocumentalDto documento, CancellationToken cancellationToken)
     {
         var credencial = await catalogoCredencialesQueryService.BuscarPorIdentificadorAsync(IdentificadorConsultaFiniquito, cancellationToken);
@@ -94,10 +82,7 @@ public class SubirDocumentoGestorDocumentalManejador(
         return trama;
     }
 
-    /// <summary>
-    /// Equivalente al bloque <c>if (entidad.Id.Equals(Constantes.Entidad.Poliza)) { ... }</c>
-    /// de <c>Modelos/GestorDocumental.cs</c>, usando <c>modeloConexionExterna.ConsultarDatosPoliza</c>.
-    /// </summary>
+    /// <summary>Completa la trama con los datos de la poliza consultados en el CRM.</summary>
     private async Task<string> EnriquecerPolizaAsync(string trama, SubirDocumentoGestorDocumentalDto documento, CancellationToken cancellationToken)
     {
         var credencial = await catalogoCredencialesQueryService.BuscarPorIdentificadorAsync(IdentificadorConsultaPoliza, cancellationToken);
@@ -125,10 +110,7 @@ public class SubirDocumentoGestorDocumentalManejador(
             .Replace(documento.NombreArchivo, nombreArchivo);
     }
 
-    /// <summary>
-    /// Equivalente al bloque <c>if (entidad.Id.Equals(Constantes.Entidad.PolizaVida)) { ... }</c>
-    /// de <c>Modelos/GestorDocumental.cs</c>, usando <c>modeloConexionExterna.ConsultarDatosPolizaVida</c>.
-    /// </summary>
+    /// <summary>Completa la trama con los datos de la poliza de vida consultados en el CRM.</summary>
     private async Task<string> EnriquecerPolizaVidaAsync(string trama, SubirDocumentoGestorDocumentalDto documento, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(documento.Codigo))
@@ -170,7 +152,7 @@ public class SubirDocumentoGestorDocumentalManejador(
             .Replace(documento.NombreArchivo, nombreArchivo);
     }
 
-    /// <summary>Equivalente a <c>Utilitarios.Validaciones.TipoDocumentoNumericoGestorDocumental</c> del legacy.</summary>
+    /// <summary>Codigo numerico del tipo de documento de identidad que espera el gestor documental.</summary>
     private static int ObtenerTipoDocumentoNumerico(string? tipoDocumento) => tipoDocumento switch
     {
         "CEDULA" => 10,

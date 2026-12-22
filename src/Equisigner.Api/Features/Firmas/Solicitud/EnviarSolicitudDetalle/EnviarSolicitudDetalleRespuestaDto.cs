@@ -1,7 +1,7 @@
 namespace Equisigner.Features.Firmas.Solicitud.EnviarSolicitudDetalle;
 
-/// <summary>Datos del detalle de solicitud al que se envio la solicitud de firma.</summary>
-public class EnviarSolicitudDetalleDatosDto
+/// <summary>Detalle de solicitud (firmante) al que se envió la solicitud de firma.</summary>
+public class EnviarSolicitudDetalleRespuestaDto
 {
     public Guid Id { get; set; }
     public Guid? SolicitudId { get; set; }

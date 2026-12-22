@@ -12,6 +12,12 @@ public class ReenviarSolicitudManejador(
     IFabricaContextoBaseDatos fabricaContexto,
     IEnvioNotificacionSolicitud enviarNotificacionManejador)
 {
+    private static readonly string[] EstadosConResultado =
+    [
+        CodigosCatalogo.Estados.Firmado, CodigosCatalogo.Estados.Rechazado,
+        CodigosCatalogo.Estados.Cancelado, CodigosCatalogo.Estados.Fallido
+    ];
+
     /// <summary>Comprueba el estado y reenvia la solicitud al correo registrado.</summary>
     public async Task<ReenviarSolicitudRespuestaDto> EjecutarAsync(Guid guid, CancellationToken cancellationToken = default)
     {
@@ -26,9 +32,9 @@ public class ReenviarSolicitudManejador(
             .FirstOrDefaultAsync(s => s.Id == guid, cancellationToken)
             ?? throw new NotFoundAppException("Solicitud", guid);
 
-        if (solicitud.Tipo?.IdLegacy == ConstantesLegacy.Tipo.Maestra)
+        if (solicitud.Tipo?.Codigo == CodigosCatalogo.Tipos.Maestra)
             throw new ReglaNegocioException("El reenvio individual no admite solicitudes maestras.");
-        if (solicitud.Estado?.IdLegacy is not (ConstantesLegacy.Estados.Guardado or ConstantesLegacy.Estados.Enviado) || solicitud.SolicitudValida != 0)
+        if (solicitud.Estado?.Codigo is not (CodigosCatalogo.Estados.Guardado or CodigosCatalogo.Estados.Enviado) || solicitud.SolicitudValida != 0)
             throw new ReglaNegocioException("La solicitud no esta pendiente de firma o se encuentra en proceso.");
         if (FechaEcuador.Ahora > solicitud.FechaVigencia)
             throw new ReglaNegocioException("La solicitud ha caducado; no se puede reenviar su enlace.");
@@ -37,10 +43,7 @@ public class ReenviarSolicitudManejador(
 
         var tieneResultado = await dbContext.Solicitudes.AsNoTracking().AnyAsync(s =>
             s.Id != guid && s.IdDependiente == guid && s.Estado != null &&
-            (s.Estado.IdLegacy == ConstantesLegacy.Estados.Firmado ||
-             s.Estado.IdLegacy == ConstantesLegacy.Estados.Rechazado ||
-             s.Estado.IdLegacy == ConstantesLegacy.Estados.Cancelado ||
-             s.Estado.IdLegacy == ConstantesLegacy.Estados.Fallido), cancellationToken);
+            EstadosConResultado.Contains(s.Estado.Codigo), cancellationToken);
         if (tieneResultado)
             throw new ReglaNegocioException("La solicitud ya tiene un resultado registrado y no se puede reenviar.");
 

@@ -1,8 +1,7 @@
 namespace Equisigner.Features.Firmas.Solicitud.Reproceso.EjecutarReprocesos;
 
 /// <summary>
-/// Resultado de la ejecucion masiva de reprocesos pendientes, equivalente al legacy
-/// <c>Reprocesos.Ejecutar()</c> (Modelos/Reprocesos.cs).
+/// Resultado de la ejecucion masiva de reprocesos pendientes.
 /// </summary>
 public class EjecutarReprocesosRespuestaDto
 {

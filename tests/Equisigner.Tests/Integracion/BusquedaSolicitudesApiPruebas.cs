@@ -31,8 +31,8 @@ public sealed class BusquedaSolicitudesApiPruebas : IDisposable
         var aplicacion = new AplicacionEntidad { Id = Guid.NewGuid(), Descripcion = "App" };
         var entidadA = new EntidadFirmaEntidad { Id = Guid.NewGuid(), AplicacionId = aplicacion.Id, Descripcion = "Entidad A" };
         var entidadB = new EntidadFirmaEntidad { Id = Guid.NewGuid(), AplicacionId = aplicacion.Id, Descripcion = "Entidad B" };
-        var enviado = new EstadoEntidad { Id = Guid.NewGuid(), Descripcion = "Enviado" };
-        var firmado = new EstadoEntidad { Id = Guid.NewGuid(), Descripcion = "Firmado" };
+        var enviado = new EstadoEntidad { Id = Guid.NewGuid(), Codigo = "ENVIADO", Descripcion = "Enviado" };
+        var firmado = new EstadoEntidad { Id = Guid.NewGuid(), Codigo = "FIRMADO", Descripcion = "Firmado" };
 
         await using var db = await fabrica.Fabrica.CrearDbContextEquisignerAsync();
         db.Aplicaciones.Add(aplicacion);

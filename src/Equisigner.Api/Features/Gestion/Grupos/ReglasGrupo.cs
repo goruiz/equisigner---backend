@@ -19,15 +19,13 @@ public static class ReglasGrupo
             ?? throw new NotFoundAppException($"No existe el grupo con id {grupoId}.");
     }
 
-    /// <summary>
-    /// Resuelve una entidad de firma por su identificador numérico público (<c>IdLegacy</c>), que es el que usa el frontend.
-    /// </summary>
-    public static async Task<EntidadFirmaEntidad> ObtenerEntidadPorIdPublicoAsync(BddEquisignerContext db, long entidadId, CancellationToken cancellationToken)
+    /// <summary>Obtiene una entidad de firma no eliminada o lanza <see cref="NotFoundAppException"/>.</summary>
+    public static async Task<EntidadFirmaEntidad> ObtenerEntidadAsync(BddEquisignerContext db, Guid entidadId, CancellationToken cancellationToken)
     {
-        if (entidadId <= 0)
+        if (entidadId == Guid.Empty)
             throw new ValidacionAppException("El campo entidadId es obligatorio.");
 
-        return await db.EntidadesFirma.AsNoTracking().FirstOrDefaultAsync(e => !e.EsEliminado && e.IdLegacy == entidadId, cancellationToken)
+        return await db.EntidadesFirma.AsNoTracking().FirstOrDefaultAsync(e => !e.EsEliminado && e.Id == entidadId, cancellationToken)
             ?? throw new NotFoundAppException($"No existe la entidad con id {entidadId}.");
     }
 

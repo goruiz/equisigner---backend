@@ -1,76 +1,45 @@
 using Microsoft.EntityFrameworkCore;
+using Equisigner.Core.Excepciones;
+using Equisigner.Features.Firmas.Solicitud.BuscarSolicitudUnicaSinDocumento;
 using Equisigner.Infrastructure.AlmacenDocumentos;
 using Equisigner.Infrastructure.Persistence;
 
 namespace Equisigner.Features.Firmas.Solicitud.BuscarUltimoEstadoSolicitud;
 
 /// <summary>
-/// Equivalente al legacy <c>Solicitud.BuscarEstado(identificacion, entidad, subEntidad)</c>: busca la
-/// solicitud de mayor vigencia por identificacion y entidad (IdLegacy), reintentando con la identificacion
-/// corregida (RUC/cedula con o sin sufijo 001). Siempre responde con el sobre legacy.
+/// Busca la solicitud de mayor vigencia por identificación, entidad y sub-entidad (opcional), reintentando con la
+/// identificación corregida (RUC/cédula con o sin sufijo 001). Lanza <see cref="NotFoundAppException"/> si no hay resultado.
 /// </summary>
 public class BuscarUltimoEstadoSolicitudManejador(IFabricaContextoBaseDatos fabricaContexto, IAlmacenDocumentos almacenDocumentos)
 {
-    public async Task<BuscarUltimoEstadoSobreLegacyDto> EjecutarAsync(
-        string identificacion, long entidad, long? subEntidad, CancellationToken cancellationToken = default)
+    public async Task<BuscarUltimoEstadoSolicitudRespuestaDto> EjecutarAsync(
+        string identificacion, Guid entidadId, Guid? subEntidadId, CancellationToken cancellationToken = default)
     {
-        try
+        await using var dbContext = await fabricaContexto.CrearDbContextEquisignerAsync();
+
+        Task<BuscarSolicitudUnicaSinDocumentoRespuestaDto?> BuscarAsync(string id) =>
+            dbContext.Solicitudes
+                .AsNoTracking()
+                .Where(s => s.Identificacion == id
+                    && s.EntidadId == entidadId
+                    && s.SubEntidadId == subEntidadId
+                    && dbContext.Clientes.Any(c => c.Identificacion == s.Identificacion))
+                .OrderByDescending(s => s.FechaVigencia)
+                .Select(BuscarSolicitudUnicaSinDocumentoManejador.Proyeccion)
+                .FirstOrDefaultAsync(cancellationToken);
+
+        var solicitud = await BuscarAsync(identificacion);
+        if (solicitud is null)
         {
-            await using var dbContext = await fabricaContexto.CrearDbContextEquisignerAsync();
-
-            async Task<SolicitudEntidad?> BuscarAsync(string id)
-            {
-                var consulta = dbContext.Solicitudes
-                    .AsNoTracking()
-                    .Include(x => x.Estado)
-                    .Include(x => x.Entidad).ThenInclude(e => e!.Aplicacion)
-                    .Include(x => x.SubEntidad)
-                    .Where(x => x.Identificacion == id
-                        && x.Entidad!.IdLegacy == entidad
-                        && dbContext.Clientes.Any(c => c.Identificacion == x.Identificacion));
-
-                consulta = subEntidad.HasValue && subEntidad.Value > 0
-                    ? consulta.Where(x => x.SubEntidad!.IdLegacy == subEntidad.Value)
-                    : consulta.Where(x => x.SubEntidadId == null || x.SubEntidad!.IdLegacy == 0);
-
-                return await consulta.OrderByDescending(x => x.FechaVigencia).FirstOrDefaultAsync(cancellationToken);
-            }
-
-            var solicitud = await BuscarAsync(identificacion);
-            if (solicitud is null)
-            {
-                var corregida = identificacion.EndsWith("001") && identificacion.Length > 10
-                    ? identificacion[..^3]
-                    : $"{identificacion}001";
-                solicitud = await BuscarAsync(corregida);
-            }
-
-            if (solicitud is null)
-            {
-                return new BuscarUltimoEstadoSobreLegacyDto
-                {
-                    Codigo = 500,
-                    Mensaje = "No se encontraron datos con el código de solicitud",
-                    Datos = null
-                };
-            }
-
-            var datos = await BuscarUltimoEstadoSolicitudMapeo.ConstruirAsync(dbContext, almacenDocumentos, solicitud, true, cancellationToken);
-            return new BuscarUltimoEstadoSobreLegacyDto
-            {
-                Codigo = 200,
-                Mensaje = "Éxito",
-                Datos = BuscarUltimoEstadoSolicitudMapeo.ConstruirLegacy(datos, solicitud)
-            };
+            var corregida = identificacion.EndsWith("001") && identificacion.Length > 10
+                ? identificacion[..^3]
+                : $"{identificacion}001";
+            solicitud = await BuscarAsync(corregida);
         }
-        catch (Exception e)
-        {
-            return new BuscarUltimoEstadoSobreLegacyDto
-            {
-                Codigo = 500,
-                Mensaje = "Error Consultar Solicitud: " + e.Message,
-                Datos = null
-            };
-        }
+
+        if (solicitud is null)
+            throw new NotFoundAppException("No se encontraron solicitudes para la identificación y entidad indicadas.");
+
+        return await BuscarUltimoEstadoSolicitudMapeo.ConstruirAsync(dbContext, almacenDocumentos, solicitud, cancellationToken);
     }
 }

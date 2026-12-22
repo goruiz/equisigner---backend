@@ -8,9 +8,6 @@ public class ObtenerEntidadesFirmaRespuestaDto
     /// <summary>Identificador único de la entidad.</summary>
     public Guid Id { get; set; }
 
-    /// <summary>Identificador de la entidad en el sistema legacy.</summary>
-    public long? IdLegacy { get; set; }
-
     /// <summary>Descripción del tipo de documento.</summary>
     public string Descripcion { get; set; } = string.Empty;
 

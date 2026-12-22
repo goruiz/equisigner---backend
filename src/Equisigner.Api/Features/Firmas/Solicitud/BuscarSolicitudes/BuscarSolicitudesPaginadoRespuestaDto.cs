@@ -19,15 +19,12 @@ public class BuscarSolicitudesPaginadoRespuestaDto
     public int? SolicitudValida { get; set; }
 
     public Guid EstadoId { get; set; }
-    public long? EstadoIdLegacy { get; set; }
     public string? EstadoDescripcion { get; set; }
 
     public Guid EntidadId { get; set; }
-    public long? EntidadIdLegacy { get; set; }
     public string? EntidadDescripcion { get; set; }
 
     public Guid? TipoId { get; set; }
-    public long? TipoIdLegacy { get; set; }
     public string? TipoDescripcion { get; set; }
 
     public List<BuscarSolicitudesPaginadoDetalleDto> Detalles { get; set; } = [];
@@ -40,6 +37,5 @@ public class BuscarSolicitudesPaginadoDetalleDto
     public int? Orden { get; set; }
     public string? Email { get; set; }
     public Guid? EstadoId { get; set; }
-    public long? EstadoIdLegacy { get; set; }
     public string? EstadoDescripcion { get; set; }
 }

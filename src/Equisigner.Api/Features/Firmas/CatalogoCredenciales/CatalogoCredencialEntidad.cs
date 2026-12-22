@@ -6,12 +6,11 @@ using Equisigner.Core.Dominio;
 namespace Equisigner.Features.Firmas.CatalogoCredenciales;
 
 /// <summary>
-/// Catálogo de credenciales de integración externa migrado desde el sistema legacy Equisigner.
+/// Catálogo de credenciales de integración externa de integración externa.
 /// Módulo de infraestructura interna (sin endpoint HTTP), consumido por otros Manejadores que
 /// requieran credenciales de servicios externos (ej. microservicio Cliente). Se mantiene
-/// sincronizado vía el motor ETL de <see cref="EtlMigracionDatos"/>.
 /// NOTA: por decisión del equipo, <see cref="Token"/>, <see cref="Token2"/> y
-/// <see cref="Contrasena"/> se replican en texto plano tal como en el legacy; evaluar cifrado
+/// <see cref="Contrasena"/> se replican en texto plano; evaluar cifrado
 /// (Azure Key Vault / Data Protection API) en una fase posterior.
 /// </summary>
 [Table("CatalogoCredencial", Schema = "Equisigner")]

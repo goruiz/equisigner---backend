@@ -6,17 +6,8 @@ using System.Net.Http.Json;
 namespace Equisigner.Features.Firmas.Redireccion.EnviarRedireccionSolicitud;
 
 /// <summary>
-/// Equivalente al legacy <c>Redireccion.Enviar</c> (Modelos/Redireccion.cs): ejecuta el callback
-/// HTTP hacia la <c>UrlRedireccion</c> configurada en la <c>AplicacionEntidad</c> asociada a la
+/// Ejecuta el callback HTTP hacia la <c>UrlRedireccion</c> configurada en la <c>AplicacionEntidad</c> asociada a la
 /// Entidad de la solicitud, informando el resultado del evento (creacion, firma, rechazo, etc.).
-///
-/// NOTA DE ALCANCE: esta iteracion migra unicamente el callback simple de redireccion
-/// (POST a <c>Aplicacion.UrlRedireccion</c>). El legacy tambien despacha, segun
-/// <c>Aplicacion.Metodos</c>, hacia 4 sub-sistemas CRM externos distintos
-/// (Formulario UAF, Documentos Electronicos, Polizas Electronicas, Autorizacion de Debito;
-/// ver <c>ConexionExterna.Guardar</c>/<c>GuardarEstadoXxx</c> en el legacy). Esos sub-sistemas
-/// NO se migran en esta iteracion por no contar aun con sus endpoints/credenciales portados;
-/// quedan pendientes para una iteracion futura.
 ///
 /// Se ejecuta en modo best-effort: cualquier fallo se registra en el log pero nunca interrumpe
 /// el flujo principal de la solicitud.
@@ -56,8 +47,7 @@ public class EnviarRedireccionSolicitudManejador(
                 return;
             }
 
-            // Replica la seleccion de idUnico/lookupkey del legacy segun TipoDocumentoEnvio,
-            // usando el codigo unico de la aplicacion cuando esta disponible.
+            // idUnico/lookupkey segun TipoDocumentoEnvio.
             var idUnico = entidad.TipoDocumentoEnvio switch
             {
                 1 => solicitud.Identificacion,

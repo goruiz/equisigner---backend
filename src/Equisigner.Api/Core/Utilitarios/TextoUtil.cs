@@ -1,9 +1,7 @@
 namespace Equisigner.Core.Utilitarios;
 
 /// <summary>
-/// Espejo de <c>Utilitarios/TextoUtil.cs</c> del sistema legacy Equisigner. Centraliza las
-/// reglas de saneamiento de texto que en el legacy vivian en los setters de la entidad
-/// <c>Entidades/Solicitud.cs</c> (ej. Celular, Email, EmailNotificantes).
+/// Reglas de saneamiento de texto de las solicitudes (ej. Celular, Email, EmailNotificantes).
 /// </summary>
 public static class TextoUtil
 {

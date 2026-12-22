@@ -44,7 +44,6 @@ public class ObtenerEntidadesFirmaManejador(
             .Select(e => new ObtenerEntidadesFirmaRespuestaDto
             {
                 Id = e.Id,
-                IdLegacy = e.IdLegacy,
                 Descripcion = e.Descripcion,
                 AplicacionId = e.AplicacionId,
                 AplicacionDescripcion = e.Aplicacion.Descripcion,

@@ -9,8 +9,7 @@ public class ClienteMicroservicioClient(IHttpClientFactory httpClientFactory) : 
 {
     public async Task<ClienteMicroservicioRespuestaDto?> ConsultarAsync(string url, string token, string identificacion)
     {
-        // Equivalente
-        // (SolicitudREST.Post): el microservicio requiere un POST con estos parametros exactos,
+        // El microservicio requiere un POST con estos parametros exactos,
         // no un GET simple por identificacion.
         var parametros = new
         {
@@ -24,8 +23,7 @@ public class ClienteMicroservicioClient(IHttpClientFactory httpClientFactory) : 
 
         // Se usa una peticion propia (headers por solicitud) en lugar de IHttpService, cuyo
         // HttpClient compartido limpia DefaultRequestHeaders en cada llamada y no es seguro con
-        // el procesamiento masivo en paralelo. Se replican los headers del legacy
-        // (SolicitudREST.Post): Accept JSON y User-Agent "Equisigner".
+        // el procesamiento masivo en paralelo. Headers: Accept JSON y User-Agent "Equisigner".
         using var peticion = new HttpRequestMessage(HttpMethod.Post, url)
         {
             Content = JsonContent.Create(parametros)

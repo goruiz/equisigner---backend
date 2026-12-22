@@ -6,8 +6,7 @@ using Equisigner.Core.Excepciones;
 namespace Equisigner.Features.Firmas.Solicitud.Eclisoft.Firmar;
 
 /// <summary>
-/// Equivalente al legacy <c>Firma.FirmarDocumento</c> (Modelos/Firma.cs), expuesto como paso
-/// individual para que el front ejecute la firma del documento en ECLISOFT por separado.
+/// Paso individual para que el front ejecute la firma del documento en ECLISOFT por separado.
 /// </summary>
 public class FirmarEclisoftManejador(
     IEclisoftClient eclisoftClient,

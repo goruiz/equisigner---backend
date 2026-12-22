@@ -34,7 +34,7 @@ public sealed record PayloadWebhookConfirmacionFirma(
 
 /// <param name="IdSolicitud">Id (Guid) de la solicitud devuelto al crearla (registro Guardado).</param>
 /// <param name="Codigo">Código enviado al crear la solicitud.</param>
-/// <param name="Entidad">Entidad de firma tal como se envía al crear (id legacy).</param>
+/// <param name="Entidad">Id (Guid) de la entidad de firma de la solicitud.</param>
 /// <param name="Identificacion">Identificación del firmante.</param>
 /// <param name="Email">Correo del firmante.</param>
 /// <param name="Estado">Por ahora siempre <c>FIRMADO</c>.</param>
@@ -43,7 +43,7 @@ public sealed record PayloadWebhookConfirmacionFirma(
 public sealed record SolicitudPayloadWebhook(
     Guid IdSolicitud,
     string? Codigo,
-    string? Entidad,
+    Guid Entidad,
     string Identificacion,
     string Email,
     string Estado,

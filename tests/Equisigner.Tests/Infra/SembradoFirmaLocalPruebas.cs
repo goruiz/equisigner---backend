@@ -17,6 +17,7 @@ public sealed class SembradoFirmaLocalPruebas
     {
         using var fabrica = new EquisignerApiFactory();
         await using var db = await fabrica.Fabrica.CrearDbContextEquisignerAsync();
+        await db.Database.EnsureCreatedAsync(); // aplica la siembra HasData de los catálogos base
 
         var primera = await SembradoFirmaLocal.SembrarAsync(db, Opciones(conSmtp: true));
         var segunda = await SembradoFirmaLocal.SembrarAsync(db, Opciones(conSmtp: true));
@@ -33,11 +34,11 @@ public sealed class SembradoFirmaLocalPruebas
                  })
             Assert.Single(identificadores, esperado);
 
-        var entidades = await db.EntidadesFirma.Where(e => e.IdLegacy == SembradoFirmaLocal.IdLegacyEntidadSinOtp || e.IdLegacy == SembradoFirmaLocal.IdLegacyEntidadConOtp)
-            .Include(e => e.Aplicacion).OrderBy(e => e.IdLegacy).ToListAsync();
-        Assert.Equal([0, 1], entidades.Select(e => e.Otp));
-        Assert.All(entidades, e => Assert.Equal(SembradoFirmaLocal.IdLegacyAplicacion, e.Aplicacion!.IdLegacy));
-        Assert.Contains(await db.Estados.Select(e => e.IdLegacy).ToListAsync(), l => l == Equisigner.Core.Utilitarios.ConstantesLegacy.Estados.Firmado);
+        var entidades = await db.EntidadesFirma.Where(e => e.Codigo == SembradoFirmaLocal.CodigoEntidadSinOtp || e.Codigo == SembradoFirmaLocal.CodigoEntidadConOtp)
+            .Include(e => e.Aplicacion).OrderBy(e => e.Codigo).ToListAsync();
+        Assert.Equal([1, 0], entidades.Select(e => e.Otp));
+        Assert.All(entidades, e => Assert.Equal(SembradoFirmaLocal.DescripcionAplicacion, e.Aplicacion!.Descripcion));
+        Assert.Contains(await db.Estados.Select(e => e.Codigo).ToListAsync(), c => c == Equisigner.Core.Utilitarios.CodigosCatalogo.Estados.Firmado);
     }
 
     [Fact]

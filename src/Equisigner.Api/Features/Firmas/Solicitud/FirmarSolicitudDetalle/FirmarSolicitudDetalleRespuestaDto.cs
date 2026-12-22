@@ -1,15 +1,7 @@
 namespace Equisigner.Features.Firmas.Solicitud.FirmarSolicitudDetalle;
 
-/// <summary>Sobre de respuesta compatible con el legacy <c>IRespuesta&lt;Entidades.SolicitudDetalle&gt;</c>.</summary>
+/// <summary>Detalle de solicitud (firmante) firmado.</summary>
 public class FirmarSolicitudDetalleRespuestaDto
-{
-    public int Codigo { get; set; }
-    public string? Mensaje { get; set; }
-    public FirmarSolicitudDetalleDatosDto? Datos { get; set; }
-}
-
-/// <summary>Detalle de solicitud firmado persistido tras la firma exitosa.</summary>
-public class FirmarSolicitudDetalleDatosDto
 {
     public Guid Id { get; set; }
     public Guid? SolicitudId { get; set; }

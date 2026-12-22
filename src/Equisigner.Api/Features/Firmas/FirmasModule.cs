@@ -19,9 +19,6 @@ using Equisigner.Features.Firmas.Cliente.SincronizarClienteDesdeMicroservicio;
 using Equisigner.Features.Firmas.Entidad.ObtenerTodosEntidades;
 using Equisigner.Features.Firmas.FirmaPublica;
 using Equisigner.Features.Firmas.Estado.ObtenerTodosEstados;
-using Equisigner.Features.Firmas.EtlMigracionDatos.ConsultarDiagnostico;
-using Equisigner.Features.Firmas.EtlMigracionDatos.MigrarDatos;
-using Equisigner.Features.Firmas.EtlMigracionDatos.Servicios;
 using Equisigner.Features.Firmas.Notificaciones.EnviarNotificacionSolicitud;
 using Equisigner.Features.Firmas.Solicitud.AnularSolicitud;
 using Equisigner.Features.Firmas.Solicitud.BuscarSolicitudes;
@@ -37,7 +34,6 @@ using Equisigner.Features.Firmas.Solicitud.CrearSolicitudMaestra;
 using Equisigner.Features.Firmas.Solicitud.CrearSolicitudMasiva;
 using Equisigner.Features.Firmas.Solicitud.Documento.DescargarDocumento;
 using Equisigner.Features.Firmas.Solicitud.Documento.DescargarDocumento.Infraestructura;
-using Equisigner.Features.Firmas.Solicitud.Documento.MigrarDocumentosAlmacen;
 using Equisigner.Features.Firmas.Solicitud.Documento.ObtenerDocumentosPorSolicitud;
 using Equisigner.Features.Firmas.Solicitud.Documento.SubirDocumentoGestorDocumental.Infraestructura;
 using Equisigner.Features.Firmas.Solicitud.Eclisoft.Autenticar;
@@ -110,9 +106,6 @@ public static class FirmasModule
         services.AddScoped<IGestorDocumentalSubidaClient, GestorDocumentalSubidaClient>();       // gestor documental (subida)
         services.AddScoped<IConsultaCrmClient, ConsultaCrmClient>();                             // consulta CRM
 
-        // Motor ETL de migración de datos (ADO.NET puro)
-        services.AddScoped<IEtlMigradorServicio, EtlMigradorServicio>();
-
         // El manejador de notificaciones se expone también por su contrato.
         services.AddScoped<IEnvioNotificacionSolicitud>(sp => sp.GetRequiredService<EnviarNotificacionSolicitudManejador>());
 
@@ -176,10 +169,6 @@ public static class FirmasModule
         grupoEclisoft.MapFirmarEclisoftPuntoEntrada();
         grupoEclisoft.MapConsultarDocumentoFirmadoEclisoftPuntoEntrada();
 
-        var grupoEtl = api.MapGroup("/equisigner/etl-migracion-datos").WithTags("Equisigner - ETL migracion de datos");
-        grupoEtl.MapConsultarDiagnosticoEtlPuntoEntrada();
-        grupoEtl.MapMigrarDatosEtlPuntoEntrada();
-
         var grupoSolicitud = api.MapGroup("/equisigner/solicitud").WithTags("Equisigner - Solicitud");
         grupoSolicitud.MapCrearSolicitudPuntoEntrada();
         grupoSolicitud.MapCrearSolicitudAcreditadaPuntoEntrada();
@@ -215,7 +204,6 @@ public static class FirmasModule
         var grupoDocumento = api.MapGroup("/equisigner/documento").WithTags("Equisigner - Documento");
         grupoDocumento.MapObtenerDocumentosPorSolicitudPuntoEntrada();
         grupoDocumento.MapDescargarDocumentoPuntoEntrada();
-        grupoDocumento.MapMigrarDocumentosAlmacenPuntoEntrada();
 
         return api;
     }

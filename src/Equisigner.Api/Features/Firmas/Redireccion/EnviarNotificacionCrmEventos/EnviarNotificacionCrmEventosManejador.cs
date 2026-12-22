@@ -7,29 +7,21 @@ using System.Net.Http.Json;
 namespace Equisigner.Features.Firmas.Redireccion.EnviarNotificacionCrmEventos;
 
 /// <summary>
-/// Equivalente a los disparadores especificos del legacy que NO dependen de
-/// <c>Aplicacion.Metodos</c>: <c>Redireccion.SolicitarExito</c>/<c>SolicitarFallida</c>
-/// (Modelos/Solicitud.cs, tras firmar exitosamente o al fallar la firma),
-/// <c>Redireccion.NotificarGarantes</c> (Modelos/Solicitud.cs, solo cuando
-/// <c>Entidad.Id == ConstantesLegacy.Entidad.Fianzas</c>) y
-/// <c>Redireccion.EjecutarFiniquito</c> (solo cuando
-/// <c>Entidad.Id == ConstantesLegacy.Entidad.Finiquito</c>).
-///
-/// SolicitarExito/SolicitarFallida delegan en <c>ConexionExterna.Guardar</c>, por lo que aqui
-/// simplemente reutilizan <see cref="EnviarRedireccionCrm.EnviarRedireccionCrmManejador"/> con el
-/// estado Firmado/Fallido, respetando la misma exclusion de
-/// <c>ConstantesLegacy.Parametros.IdExcepcion</c>.
+/// Disparadores hacia sistemas externos que NO dependen de <c>Aplicacion.Metodos</c>:
+/// exito/fallo de firma (delegan en <see cref="EnviarRedireccionCrm.EnviarRedireccionCrmManejador"/>, con la misma
+/// exclusion de <see cref="ConstantesNegocio.Parametros.CodigoEntidadExcluidaCrm"/>), notificacion a garantes
+/// (solo entidad <see cref="CodigosCatalogo.Entidades.Fianzas"/>) y ejecucion de finiquito
+/// (solo entidad <see cref="CodigosCatalogo.Entidades.Finiquito"/>).
 ///
 /// NotificarGarantes encola un mensaje JSON <c>{"identificacion": "..."}</c> en la cola de Azure
 /// Service Bus configurada en la credencial <c>CONEXIONCOLASAZURENOTIFICARGARANTES</c> (Token =
-/// cadena de conexion, Usuario = nombre de cola), igual que <c>ConexionExterna.NotificarGarantes</c>.
+/// cadena de conexion, Usuario = nombre de cola).
 ///
 /// EjecutarFiniquito reemplaza <c>[ID]</c>/<c>%5bID%5d</c> en la URL de la credencial
-/// <c>EJECUTARFINIQUITO</c> y ejecuta un GET simple, igual que
-/// <c>ConexionExterna.EjecutarFiniquito</c>.
+/// <c>EJECUTARFINIQUITO</c> y ejecuta un GET simple.
 ///
 /// Todas las operaciones son best-effort: los fallos se registran en el log y nunca interrumpen
-/// el flujo principal de la solicitud, igual que el legacy.
+/// el flujo principal de la solicitud.
 /// </summary>
 public class EnviarNotificacionCrmEventosManejador(
     ICatalogoCredencialesQueryService catalogoCredencialesQueryService,
@@ -42,7 +34,7 @@ public class EnviarNotificacionCrmEventosManejador(
     private const string IdentificadorProcesarFormularioEpower = "SUBIRGESTORDOCUMENTALEPOWER";
     private const string IdentificadorProcesarFormularioProveedorMdm = "INSERTARESTADOFORMULARIOPROVEEDORMDM";
 
-    /// <summary>Equivalente a <c>Redireccion.NotificarGarantes</c>: encola un evento para el sub-sistema de Garantes.</summary>
+    /// <summary>Encola un evento para el sub-sistema de Garantes.</summary>
     public async Task NotificarGarantesAsync(string identificacion, CancellationToken cancellationToken = default)
     {
         try
@@ -63,7 +55,7 @@ public class EnviarNotificacionCrmEventosManejador(
         }
     }
 
-    /// <summary>Equivalente a <c>Redireccion.EjecutarFiniquito</c>: dispara el evento de finiquito ejecutado.</summary>
+    /// <summary>Dispara el evento de finiquito ejecutado.</summary>
     public async Task EjecutarFiniquitoAsync(string codigo, CancellationToken cancellationToken = default)
     {
         try
@@ -90,8 +82,7 @@ public class EnviarNotificacionCrmEventosManejador(
     }
 
     /// <summary>
-    /// Equivalente a <c>Redireccion.ProcesarFormularioEpower</c>/<c>ConexionExterna.ProcesarFormularioEpower</c>
-    /// del legacy: dispara (via GET) el procesamiento del formulario en el gestor documental de Epower
+    /// Dispara (via GET) el procesamiento del formulario en el gestor documental de Epower
     /// para la entidad Fianzas, tras una firma exitosa.
     /// </summary>
     public async Task ProcesarFormularioEpowerAsync(string identificacion, Guid entidadId, CancellationToken cancellationToken = default)
@@ -121,8 +112,7 @@ public class EnviarNotificacionCrmEventosManejador(
     }
 
     /// <summary>
-    /// Equivalente a <c>Redireccion.ProcesarFormularioProveedorMdm</c>/<c>ConexionExterna.ProcesarFormularioProveedorMdm</c>
-    /// del legacy: actualiza (via PATCH) el estado del formulario de proveedor en el sistema MDM.
+    /// Actualiza (via PATCH) el estado del formulario de proveedor en el sistema MDM.
     /// </summary>
     public async Task ProcesarFormularioProveedorMdmAsync(string identificacion, int estadoSolicitud, CancellationToken cancellationToken = default)
     {

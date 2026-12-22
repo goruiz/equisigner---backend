@@ -1,13 +1,12 @@
 using Microsoft.EntityFrameworkCore;
-using Equisigner.Features.Firmas.Solicitud.ObtenerSolicitudPorGuid;
+using Equisigner.Features.Firmas.Solicitud.BuscarSolicitudUnicaSinDocumento;
 using Equisigner.Infrastructure.Persistence;
 
 namespace Equisigner.Features.Firmas.Solicitud.SolicitudDetalle.BuscarSolicitudDetalle;
 
 /// <summary>
-/// Equivalente a <c>SolicitudDetalle.Buscar</c> del legacy (<c>Buscar/Completo</c>): lista los firmantes
-/// por rango de FechaIngreso del detalle, con su solicitud maestra y cliente. Replica la regla del
-/// legacy: si no se envia usuario, solo retorna los detalles sin usuario asignado.
+/// Lista los firmantes por rango de FechaIngreso del detalle, con su solicitud maestra y cliente.
+/// Si no se envía usuario, solo retorna los detalles sin usuario asignado.
 /// </summary>
 public class BuscarSolicitudDetalleCompletoManejador(IFabricaContextoBaseDatos fabricaContexto)
 {
@@ -25,13 +24,9 @@ public class BuscarSolicitudDetalleCompletoManejador(IFabricaContextoBaseDatos f
 
         if (filtros.EntidadId.HasValue)
             consulta = consulta.Where(x => x.s.EntidadId == filtros.EntidadId.Value);
-        else if (filtros.EntidadLegacy.HasValue)
-            consulta = consulta.Where(x => x.e.IdLegacy == filtros.EntidadLegacy.Value);
 
         if (filtros.EstadoId.HasValue)
             consulta = consulta.Where(x => x.sd.EstadoId == filtros.EstadoId.Value);
-        else if (filtros.EstadoLegacy.HasValue)
-            consulta = consulta.Where(x => x.es.IdLegacy == filtros.EstadoLegacy.Value);
 
         if (!string.IsNullOrEmpty(filtros.Identificacion))
             consulta = consulta.Where(x => x.sd.Identificacion == filtros.Identificacion);
@@ -56,7 +51,8 @@ public class BuscarSolicitudDetalleCompletoManejador(IFabricaContextoBaseDatos f
                 {
                     Id = x.s.Id,
                     EntidadId = x.s.EntidadId,
-                    Entidad = new EntidadDetalleDto { Id = x.e.Id, Descipcion = x.e.Descripcion, Otp = x.e.Otp },
+                    EntidadDescripcion = x.e.Descripcion,
+                    EntidadOtp = x.e.Otp,
                     SubEntidadId = x.s.SubEntidadId,
                     Codigo = x.s.Codigo,
                     Identificacion = x.s.Identificacion,
@@ -76,11 +72,11 @@ public class BuscarSolicitudDetalleCompletoManejador(IFabricaContextoBaseDatos f
                     FirmarP12 = x.s.FirmarP12,
                     Pagina = x.s.Pagina
                 },
-                Solicitud = new BuscarSolicitudDetalleCompletoDetalleDto
+                Detalle = new BuscarSolicitudDetalleCompletoDetalleDto
                 {
                     Id = x.sd.Id,
                     EstadoId = x.sd.EstadoId,
-                    Estado = new EstadoDetalleDto { Id = x.es.Id, Descripcion = x.es.Descripcion },
+                    Estado = new BuscarSolicitudUnicaSinDocumentoEstadoDto { Id = x.es.Id, Codigo = x.es.Codigo, Descripcion = x.es.Descripcion },
                     Identificacion = x.sd.Identificacion,
                     Celular = x.sd.Celular,
                     Email = x.sd.Email,

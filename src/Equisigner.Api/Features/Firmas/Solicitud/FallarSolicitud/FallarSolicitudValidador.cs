@@ -6,12 +6,12 @@ public class FallarSolicitudValidador : AbstractValidator<FallarSolicitudSolicit
 {
     public FallarSolicitudValidador()
     {
-        RuleFor(x => x.Guid)
+        RuleFor(x => x.SolicitudId)
             .NotEmpty()
-            .WithMessage("El campo Guid es obligatorio.");
+            .WithMessage("El campo SolicitudId es obligatorio.");
 
         RuleFor(x => x.EntidadId)
-            .GreaterThan(0)
+            .NotEmpty()
             .WithMessage("El campo EntidadId es obligatorio.");
 
         RuleFor(x => x.Identificacion)

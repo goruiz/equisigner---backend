@@ -4,15 +4,15 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Equisigner.Features.Gestion.Entidades.BuscarEntidadesNoAsignadasPorGrupo;
 
-/// <summary>Entidad disponible para asignar a un grupo. <c>Id</c> es el id público numérico (<c>IdLegacy</c>).</summary>
+/// <summary>Entidad disponible para asignar a un grupo.</summary>
 public class EntidadNoAsignadaRespuestaDto
 {
-    public long Id { get; set; }
+    public Guid Id { get; set; }
     public string Descripcion { get; set; }
 }
 
 /// <summary>
-/// Entidades de firma no eliminadas con identificador público (<c>IdLegacy</c>) que no tienen ninguna asignación al grupo
+/// Entidades de firma no eliminadas que no tienen ninguna asignación al grupo
 /// (las desactivadas se reactivan desde <c>BuscarEntidadesPorGrupo</c>).
 /// </summary>
 public class BuscarEntidadesNoAsignadasPorGrupoManejador(IFabricaContextoBaseDatos fabricaContexto)
@@ -25,10 +25,9 @@ public class BuscarEntidadesNoAsignadasPorGrupoManejador(IFabricaContextoBaseDat
             throw new NotFoundAppException($"No existe el grupo con id {grupoId}.");
 
         return await db.EntidadesFirma.AsNoTracking()
-            .Where(e => !e.EsEliminado && e.IdLegacy != null
-                        && !db.GruposEntidad.Any(a => a.GrupoId == grupoId && a.EntidadId == e.Id))
-            .OrderBy(e => e.Descripcion).ThenBy(e => e.IdLegacy)
-            .Select(e => new EntidadNoAsignadaRespuestaDto { Id = e.IdLegacy.Value, Descripcion = e.Descripcion })
+            .Where(e => !e.EsEliminado && !db.GruposEntidad.Any(a => a.GrupoId == grupoId && a.EntidadId == e.Id))
+            .OrderBy(e => e.Descripcion).ThenBy(e => e.Id)
+            .Select(e => new EntidadNoAsignadaRespuestaDto { Id = e.Id, Descripcion = e.Descripcion })
             .ToListAsync(cancellationToken);
     }
 }

@@ -30,8 +30,8 @@ public class RechazarFirmaPublicaManejador(
         var raiz = contexto.Raiz;
         var respuesta = await rechazar.EjecutarAsync(new RechazarSolicitudSolicitudDto
         {
-            Guid = raiz.Id,
-            EntidadGuid = raiz.EntidadId,
+            SolicitudId = raiz.Id,
+            EntidadId = raiz.EntidadId,
             Codigo = raiz.Codigo,
             Identificacion = raiz.Identificacion,
             Email = raiz.Email,

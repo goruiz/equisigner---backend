@@ -37,7 +37,7 @@ public class GestorDocumentalSubidaClient(IHttpClientFactory httpClientFactory) 
 
         var resultado = JsonSerializer.Deserialize<SubirDocumentoRespuestaDto>(cuerpo, OpcionesJson);
 
-        // Equivalente al legacy GestorDocumental.cs::SubirDocumento: el exito se determina
+        // El exito se determina
         // unicamente por code == 200, sin exigir un texto exacto en message.
         var exitoso = resultado?.Code == 200;
         return (exitoso, resultado?.Message);

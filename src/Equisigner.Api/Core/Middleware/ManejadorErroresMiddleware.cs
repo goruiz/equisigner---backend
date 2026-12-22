@@ -64,6 +64,11 @@ public class ManejadorErroresMiddleware(RequestDelegate siguiente, ILogger<Manej
                 cuerpo = new { mensaje = ex.Message };
                 break;
 
+            case BadHttpRequestException:
+                respuesta.StatusCode = (int)HttpStatusCode.BadRequest;
+                cuerpo = new { mensaje = "El cuerpo o los parámetros de la solicitud no son válidos." };
+                break;
+
             case KeyNotFoundException ex:
                 respuesta.StatusCode = (int)HttpStatusCode.NotFound;
                 cuerpo = new { mensaje = ex.Message };

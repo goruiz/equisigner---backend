@@ -5,10 +5,8 @@ using Equisigner.Core.Dominio;
 namespace Equisigner.Features.Firmas.UsuarioPortal;
 
 /// <summary>
-/// Catalogo de opciones de menu del portal administrativo/interno de Equisigner, migrado desde
-/// el sistema legacy (tabla original "Menu"). Sin FKs salientes; es referenciado por
-/// <c>UsuarioPortalMenuEntidad</c>. Solo lectura desde la API por ahora; se mantiene sincronizado
-/// via el motor ETL de <see cref="EtlMigracionDatos"/>.
+/// Catalogo de opciones de menu del portal administrativo/interno de Equisigner
+/// Sin FKs salientes; es referenciado por <c>UsuarioPortalMenuEntidad</c>. Solo lectura desde la API por ahora.
 /// </summary>
 [Table("Menu", Schema = "Equisigner")]
 public class MenuEntidad : ISoftDelete, IAuditable
@@ -29,12 +27,6 @@ public class MenuEntidad : ISoftDelete, IAuditable
     public string? Ruta { get; set; }
 
     public int? Orden { get; set; }
-
-    /// <summary>
-    /// Identificador legacy (tabla Menu del sistema Equisigner original). Reemplaza a la
-    /// tabla de correlacion MenuCorrelacionId; nulo para registros creados directamente en destino.
-    /// </summary>
-    public long? IdLegacy { get; set; }
 
     // Auditoria (IAuditable)
     public DateTime FechaCreacion { get; set; }
