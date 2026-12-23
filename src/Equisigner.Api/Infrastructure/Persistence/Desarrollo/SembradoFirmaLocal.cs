@@ -45,6 +45,12 @@ public sealed class FirmaLocalOpciones
     /// <summary>Activa la siembra de credenciales, plantillas y entidades de prueba. Solo tiene efecto en Development.</summary>
     public bool Habilitado { get; set; }
 
+    /// <summary>
+    /// Si es <c>true</c> (por defecto), la API arranca sola <c>tools/EclisoftSimulado</c> al iniciar, salvo que se use un ECLISOFT real
+    /// (<c>Eclisoft:Urls</c>) o ya haya un simulador escuchando. Póngalo en <c>false</c> para iniciarlo a mano.
+    /// </summary>
+    public bool IniciarSimulador { get; set; } = true;
+
     /// <summary>Base del enlace de firma (credencial <c>EQUISIGNERFIRMASIMPLE</c>): la página pública de firma del frontend.</summary>
     public string UrlPaginaFirma { get; set; } = "http://localhost:4200/firmar/";
 

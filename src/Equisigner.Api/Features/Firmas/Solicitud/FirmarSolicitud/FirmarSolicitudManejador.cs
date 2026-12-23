@@ -45,6 +45,21 @@ public class FirmarSolicitudManejador(
 
     public async Task<FirmarSolicitudRespuestaDto> EjecutarAsync(FirmarSolicitudSolicitudDto solicitud, CancellationToken cancellationToken = default)
     {
+        try
+        {
+            return await EjecutarConTrazaAsync(solicitud, cancellationToken);
+        }
+        catch (Exception excepcion)
+        {
+            var motivo = excepcion is EclisoftNoDisponibleException noDisponible ? noDisponible.Detalle : excepcion.Message;
+            TrazaFirma.Titulo("LA FIRMA FALLO (no se guardó nada como firmado)", $"{excepcion.GetType().Name}: {motivo}");
+            logger.LogWarning(excepcion, "La firma de la solicitud {Guid} falló ({Tipo}): {Motivo}", solicitud.Guid, excepcion.GetType().Name, motivo);
+            throw;
+        }
+    }
+
+    private async Task<FirmarSolicitudRespuestaDto> EjecutarConTrazaAsync(FirmarSolicitudSolicitudDto solicitud, CancellationToken cancellationToken)
+    {
         var resultadoValidacion = await validador.ValidateAsync(solicitud, cancellationToken);
         if (!resultadoValidacion.IsValid)
             throw new ValidacionAppException(resultadoValidacion.Errors);
@@ -55,6 +70,11 @@ public class FirmarSolicitudManejador(
         var entidad = await dbContext.EntidadesFirma
             .FirstOrDefaultAsync(e => e.Id == solicitud.Entidad, cancellationToken)
             ?? throw new ReglaNegocioException("No se encontro la entidad de firma especificada.");
+
+        TrazaFirma.Titulo($"INICIO DE FIRMA  (solicitud {solicitud.Guid})",
+            $"Firmante : {solicitud.Identificacion} | {solicitud.Email}",
+            $"Entidad  : {entidad.Descripcion} (código {entidad.Codigo}) | exige OTP: {(entidad.Otp == 1 ? "sí" : "no")} | posición de firma: {entidad.PosicionFirma ?? "10, 10, 150, 59 (por defecto)"}",
+            $"OTP digitado por el cliente: {(string.IsNullOrEmpty(solicitud.OTP) ? "(ninguno)" : solicitud.OTP)}");
 
         var solicitudFirmada = await dbContext.Solicitudes
             .Where(s => s.IdDependiente == solicitud.Guid
@@ -79,6 +99,8 @@ public class FirmarSolicitudManejador(
             await DocumentosFirmaUtilitario.LeerDocumentosAsync(documentosFirmados, almacenDocumentos, cancellationToken);
             await NotificarObservadoresAsync(new(solicitud.Guid, solicitudFirmada.Id, entidad.Id, EsReintento: true));
 
+            TrazaFirma.Titulo("YA ESTABA FIRMADA: no se llama a Eclisoft",
+                $"Se devuelve la firma guardada: solicitud {solicitudFirmada.Id} (signuuid {solicitudFirmada.SignUuid})");
             return MapearRespuesta(solicitudFirmada);
         }
 
@@ -98,6 +120,7 @@ public class FirmarSolicitudManejador(
 
         // ETAPA 0: Pipeline sincrono ECLISOFT (autenticar, crear solicitud, subir documentos, firmar y consultar).
         var (archivosFirmados, signUuidFirma, docIdFirma, intento) = await FirmarEnEclisoftAsync(dbContext, solicitudEntidad, entidad, solicitud, cancellationToken);
+        TrazaFirma.Titulo("ECLISOFT TERMINO LAS 7 LLAMADAS", $"signuuid = {signUuidFirma} | PDF firmados recibidos: {archivosFirmados.Count}");
 
         // Marca la solicitud original como ya procesada tras la firma exitosa.
         var solicitudRaiz = await dbContext.Solicitudes
@@ -161,6 +184,8 @@ public class FirmarSolicitudManejador(
             await dbContext.SaveChangesAsync(cancellationToken);
             await transaccion.CommitAsync(cancellationToken);
         }
+        TrazaFirma.Nota($"GUARDADO EN BD: nueva solicitud FIRMADA {nuevaSolicitud.Id} (hija de {solicitud.Guid}) con {documentosNuevos.Count} PDF firmado(s). Desde aquí la firma es definitiva.");
+        TrazaFirma.Nota("Siguen, sin afectar la firma si fallan: gestor documental, CRM/webhook, correo 'firmado', servicios de Fianzas/Finiquito y observadores.");
 
         // ETAPA 2: Integracion con Gestor Documental (Aislado y Tolerante a Fallos).
         if (entidad.SubirGestorDocumental == 1)
@@ -253,6 +278,7 @@ public class FirmarSolicitudManejador(
         // ETAPA 5: Observadores de solicitud firmada (aislados y tolerantes a fallos).
         await NotificarObservadoresAsync(new(solicitud.Guid, nuevaSolicitud.Id, entidad.Id, EsReintento: false));
 
+        TrazaFirma.Titulo("FIRMA COMPLETADA", $"Solicitud firmada: {nuevaSolicitud.Id} | signuuid {nuevaSolicitud.SignUuid}");
         return MapearRespuesta(nuevaSolicitud);
     }
 
@@ -272,14 +298,41 @@ public class FirmarSolicitudManejador(
             .Where(d => d.SolicitudId == solicitudEntidad.Id)
             .ToListAsync(cancellationToken);
         var contenidos = await DocumentosFirmaUtilitario.LeerDocumentosAsync(documentos, almacenDocumentos, cancellationToken);
+        TrazaFirma.Nota($"Equisigner leyó {documentos.Count} PDF original(es) del almacén: {string.Join(", ", documentos.Select(d => $"'{d.Nombre}' ({TrazaFirma.Tamano(contenidos[d.Id].Length)})"))}");
+        TrazaFirma.Nota("Las URLs de cada paso salen de la tabla CatalogoCredencial (identificadores ECLISOFT...). Ahora las 7 llamadas a Eclisoft:");
 
         var cliente = await dbContext.Clientes
             .FirstOrDefaultAsync(c => c.Identificacion == solicitud.Identificacion, cancellationToken);
 
-        var credencialAutenticacion = await catalogoCredencialesQueryService.BuscarPorIdentificadorAsync(
-            solicitud.VerificacionOTP == 1 ? IdentificadorAutenticacionOtp : IdentificadorAutenticacion,
-            cancellationToken)
-            ?? throw new ReglaNegocioException($"No se encontro la credencial '{(solicitud.VerificacionOTP == 1 ? IdentificadorAutenticacionOtp : IdentificadorAutenticacion)}' en el catalogo.");
+        // Validación previa: revisa de una vez TODAS las credenciales de esta firma (existencia, URL, usuario/contraseña, OTP) para
+        // no descubrir un problema de configuración a mitad del proceso, con la solicitud ya creada en Eclisoft.
+        var identificadorAutenticacion = solicitud.VerificacionOTP == 1 ? IdentificadorAutenticacionOtp : IdentificadorAutenticacion;
+        var requeridas = ReglasEclisoft.ParaFirma(solicitud.VerificacionOTP == 1).ToList();
+        var credenciales = new Dictionary<string, CatalogoCredencialEntidad?>();
+        foreach (var requerida in requeridas)
+            credenciales[requerida.Identificador] = await catalogoCredencialesQueryService.BuscarPorIdentificadorAsync(requerida.Identificador, cancellationToken);
+
+        var hallazgos = ReglasEclisoft.Validar(requeridas, credenciales);
+        foreach (var advertencia in hallazgos.Where(h => !h.EsError))
+        {
+            TrazaFirma.Nota($"ATENCION [{advertencia.Identificador}] {advertencia.Mensaje}");
+            logger.LogWarning("Credencial {Identificador}: {Mensaje}", advertencia.Identificador, advertencia.Mensaje);
+        }
+
+        var erroresConfiguracion = hallazgos.Where(h => h.EsError).ToList();
+        if (erroresConfiguracion.Count > 0)
+        {
+            foreach (var error in erroresConfiguracion)
+                TrazaFirma.Nota($"CONFIGURACION INCORRECTA [{error.Identificador}] {error.Mensaje}");
+            throw new ReglaNegocioException("La configuración de ECLISOFT está incompleta o es incorrecta: "
+                + string.Join(" | ", erroresConfiguracion.Select(e => $"[{e.Identificador}] {e.Mensaje}")));
+        }
+
+        var credencialAutenticacion = credenciales[identificadorAutenticacion]!;
+
+        // El OTP que se envía al firmar: el de la credencial y, si está vacío, el que digitó el cliente (el real, que Eclisoft le envía en el paso 5).
+        var otpFirma = ReglasEclisoft.ElegirOtp(credencialAutenticacion.Otp, solicitud.OTP)
+            ?? throw new ReglaNegocioException($"No hay OTP para firmar: la columna Otp de la credencial '{identificadorAutenticacion}' está vacía y el cliente no digitó ningún código.");
 
         var autenticacion = await eclisoftClient.AutenticarAsync(
             credencialAutenticacion.Url ?? string.Empty,
@@ -290,11 +343,11 @@ public class FirmarSolicitudManejador(
         if (!autenticacion.Exitoso || string.IsNullOrEmpty(autenticacion.Datos?.IdToken))
             throw new ReglaNegocioException($"Fallo la autenticacion en ECLISOFT: {autenticacion.Mensaje}");
 
-        autenticacion.Datos.Otp = credencialAutenticacion.Otp;
+        autenticacion.Datos.Otp = otpFirma;
+        TrazaFirma.Nota($"OTP que se usará para firmar = {otpFirma} ({(string.IsNullOrWhiteSpace(credencialAutenticacion.Otp) ? "el que digitó el cliente: la columna Otp de la credencial está vacía" : $"columna Otp de la credencial '{identificadorAutenticacion}'")})");
         var token = autenticacion.Datos.IdToken;
 
-        var credencialCrearSolicitud = await catalogoCredencialesQueryService.BuscarPorIdentificadorAsync(IdentificadorCrearSolicitud, cancellationToken)
-            ?? throw new ReglaNegocioException($"No se encontro la credencial '{IdentificadorCrearSolicitud}' en el catalogo.");
+        var credencialCrearSolicitud = credenciales[IdentificadorCrearSolicitud]!;
 
         var clienteEclisoft = new EclisoftClienteDto
         {
@@ -309,6 +362,14 @@ public class FirmarSolicitudManejador(
             ApellidoMaterno = cliente?.ApellidoMaterno
         };
 
+        if (cliente is null || ReglasEclisoft.EsRelleno(cliente.Nombres) || ReglasEclisoft.EsRelleno(cliente.ApellidoPaterno))
+        {
+            const string aviso = "Los nombres/apellidos del firmante están vacíos o son de relleno ('...'): Eclisoft puede rechazar la creación de la solicitud. "
+                + "Cargue la credencial MICROSERVICIOSCONSULTARCLIENTE o envíe 'cliente' al crear la solicitud.";
+            TrazaFirma.Nota($"ATENCION {aviso}");
+            logger.LogWarning("Solicitud {Guid}: {Aviso}", solicitud.Guid, aviso);
+        }
+
         var intento = await ControlIntentoFirma.IniciarAsync(dbContext, "Solicitud", solicitud.Guid, entidad.Id, solicitud.Identificacion, cancellationToken);
         var crearSolicitud = await eclisoftClient.CrearSolicitudAsync(credencialCrearSolicitud.Url ?? string.Empty, token, clienteEclisoft, cancellationToken);
         if (!crearSolicitud.Exitoso || !crearSolicitud.Datos.HasValue || crearSolicitud.Datos.Value <= 0)
@@ -318,8 +379,7 @@ public class FirmarSolicitudManejador(
         intento.SignUuid = signUuid;
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        var credencialSubirDocumento = await catalogoCredencialesQueryService.BuscarPorIdentificadorAsync(IdentificadorSubirDocumento, cancellationToken)
-            ?? throw new ReglaNegocioException($"No se encontro la credencial '{IdentificadorSubirDocumento}' en el catalogo.");
+        var credencialSubirDocumento = credenciales[IdentificadorSubirDocumento]!;
 
         // El id usado luego para firmar (FDocumentos.id)
         // es el id devuelto por ECLISOFT en la subida (doc.detail[0].id), no el id local de la BD.
@@ -331,7 +391,7 @@ public class FirmarSolicitudManejador(
                 credencialSubirDocumento.Url ?? string.Empty,
                 signUuid,
                 token,
-                $"{documento.Nombre}.{documento.Extension}",
+                ReglasEclisoft.NombreArchivo(documento.Nombre, documento.Extension),
                 contenidos[documento.Id],
                 cancellationToken);
 
@@ -347,8 +407,7 @@ public class FirmarSolicitudManejador(
         if (idsDocumentosEclisoft.Values.Distinct(StringComparer.Ordinal).Count() != documentos.Count)
             throw new ReglaNegocioException("ECLISOFT devolvio identificadores de documentos repetidos; requiere conciliacion manual.");
 
-        var credencialSubirImagen = await catalogoCredencialesQueryService.BuscarPorIdentificadorAsync(IdentificadorSubirImagen, cancellationToken)
-            ?? throw new ReglaNegocioException($"No se encontro la credencial '{IdentificadorSubirImagen}' en el catalogo.");
+        var credencialSubirImagen = credenciales[IdentificadorSubirImagen]!;
         // El QR codifica un texto compuesto con los
         // datos del firmante, no solo el signUuid.
         var nombreFirmante = !string.IsNullOrWhiteSpace(solicitud.Nombre)
@@ -365,8 +424,7 @@ public class FirmarSolicitudManejador(
         if (!subidaImagen.Exitoso)
             throw new ReglaNegocioException($"Fallo la subida de la imagen QR en ECLISOFT: {subidaImagen.Mensaje}");
 
-        var credencialGenerarOtp = await catalogoCredencialesQueryService.BuscarPorIdentificadorAsync(IdentificadorGenerarOtp, cancellationToken)
-            ?? throw new ReglaNegocioException($"No se encontro la credencial '{IdentificadorGenerarOtp}' en el catalogo.");
+        var credencialGenerarOtp = credenciales[IdentificadorGenerarOtp]!;
 
         var generarOtp = await eclisoftClient.GenerarOtpAsync(credencialGenerarOtp.Url ?? string.Empty, signUuid, token, cancellationToken);
         if (!generarOtp.Exitoso)
@@ -374,8 +432,7 @@ public class FirmarSolicitudManejador(
 
         var otp = autenticacion.Datos.Otp;
 
-        var credencialFirmarDocumento = await catalogoCredencialesQueryService.BuscarPorIdentificadorAsync(IdentificadorFirmarDocumento, cancellationToken)
-            ?? throw new ReglaNegocioException($"No se encontro la credencial '{IdentificadorFirmarDocumento}' en el catalogo.");
+        var credencialFirmarDocumento = credenciales[IdentificadorFirmarDocumento]!;
 
         // La posicion de firma siempre se toma de la configuracion de la Entidad, no del request.
         var posicionFirma = entidad.PosicionFirma;
@@ -399,8 +456,7 @@ public class FirmarSolicitudManejador(
         if (!firmarDocumento.Exitoso)
             throw new ReglaNegocioException($"Fallo la firma del documento en ECLISOFT: {firmarDocumento.Mensaje}");
 
-        var credencialConsultarDocumentoFirmado = await catalogoCredencialesQueryService.BuscarPorIdentificadorAsync(IdentificadorConsultarDocumentoFirmado, cancellationToken)
-            ?? throw new ReglaNegocioException($"No se encontro la credencial '{IdentificadorConsultarDocumentoFirmado}' en el catalogo.");
+        var credencialConsultarDocumentoFirmado = credenciales[IdentificadorConsultarDocumentoFirmado]!;
 
         var idsDocumentos = documentos
             .Where(documento => idsDocumentosEclisoft.ContainsKey(documento.Id))

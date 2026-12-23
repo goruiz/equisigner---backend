@@ -9,6 +9,24 @@ var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.UseUrls(Environment.GetEnvironmentVariable("ECLISOFT_SIMULADO_URL") ?? "http://localhost:5290");
 var app = builder.Build();
 
+// Si la API lo lanzó (ver SimuladorEclisoftLocal), se cierra cuando la API termina, incluso si ésta se detiene de golpe.
+if (int.TryParse(Environment.GetEnvironmentVariable("ECLISOFT_SIMULADO_PROCESO_PADRE"), out var idPadre))
+{
+    _ = Task.Run(async () =>
+    {
+        try
+        {
+            using var padre = System.Diagnostics.Process.GetProcessById(idPadre);
+            await padre.WaitForExitAsync();
+        }
+        catch (ArgumentException)
+        {
+            // El proceso padre ya no existe.
+        }
+        app.Lifetime.StopApplication();
+    });
+}
+
 var sesiones = new ConcurrentDictionary<long, Sesion>();
 var tokens = new ConcurrentDictionary<string, byte>();
 long contador = 1000;

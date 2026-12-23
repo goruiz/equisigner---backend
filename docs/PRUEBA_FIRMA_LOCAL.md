@@ -40,14 +40,14 @@ Eclisoft **real**: defina `Desarrollo:FirmaLocal:Eclisoft:Usuario`, `:Contrasena
 
 ## 3. Arranque
 ```powershell
-# Terminal 1: simulador (http://localhost:5290; variables ECLISOFT_SIMULADO_URL / _USUARIO / _CONTRASENA / _OTP)
-dotnet run --project tools/EclisoftSimulado
-# Terminal 2: API (https://localhost:7164)
+# Terminal 1: API (https://localhost:7164). En Development arranca sola el simulador de Eclisoft (http://localhost:5290) y lo cierra al apagarse.
 dotnet run --project src/Equisigner.Api --launch-profile https
-# Terminal 3: frontend (http://localhost:4200)
+# Terminal 2: frontend (http://localhost:4200)
 cd "../equisigner---frontend"; npm start
 ```
-CORS ya permite `http://localhost:4200`. El enlace de las solicitudes nuevas sale de `Firma:UrlBasePaginaFirma` (`http://localhost:4200/firmar/` en Development).
+CORS ya permite `http://localhost:4200`.
+
+Simulador automático: lo lanza la API (`SimuladorEclisoftLocal`) **solo si el catálogo `CatalogoCredencial` apunta a `localhost`** (con credenciales de un Eclisoft real no se inicia) y salvo que `Desarrollo:FirmaLocal:IniciarSimulador` sea `false`, que se usen URL reales en `Eclisoft:Urls` o que `BaseUrl` no sea local. Si ya hay algo escuchando en ese puerto (p. ej. un simulador abierto a mano) lo reutiliza. Tarda unos segundos en estar listo tras arrancar la API. Para iniciarlo manualmente: `dotnet run --project tools/EclisoftSimulado` (variables `ECLISOFT_SIMULADO_URL` / `_USUARIO` / `_CONTRASENA` / `_OTP`). El enlace de las solicitudes nuevas sale de `Firma:UrlBasePaginaFirma` (`http://localhost:4200/firmar/` en Development).
 
 ## 4. Crear una solicitud
 `POST /api/equisigner/solicitud` (Swagger) con, por ejemplo: `entidadId: "<Guid de la entidad PRUEBA_SIN_OTP>"`, `identificacion`, `email`, `celular`, `codigo`, `envioLink: 1` (envía el correo con el enlace), `emailNotificantes` opcional, `archivo: ["<PDF en Base64>"]` y, opcionalmente, `cliente: { identificacion, nombres, apellidoPaterno, ... }` (`identificacion` es obligatoria dentro de `cliente`). Responde 201 con la solicitud creada (sin sobre): `urlFirma` = `http://localhost:4200/firmar/{id}`. Los errores salen como 400/404 con `{ mensaje }`. Si la credencial `MICROSERVICIOSCONSULTARCLIENTE` no está sembrada, la creación continúa con los datos recibidos y registra un aviso.
@@ -66,6 +66,23 @@ POST /api/equisigner/firma-publica/{id}/rechazar   { "motivo": "..." }
 - Interna: `GET /api/equisigner/solicitud/unico?guid={id}` devuelve el estado `Firmado` y los documentos (Base64) firmados; `GET /api/equisigner/solicitud` lista las solicitudes. El portal de administración también las muestra.
 - El PDF firmado por el simulador es el original con una marca `FIRMADO CON ECLISOFT SIMULADO` al final (no hay firma criptográfica).
 - Correos: tras firmar se intenta enviar "FIRMADO" (con adjunto) y, si hay `emailNotificantes`, la notificación de éxito; tras rechazar, "RECHAZADO". Un fallo SMTP se registra en el log y **no** impide firmar/rechazar. `POST /api/equisigner/solicitud/{id}/reenviar` reenvía el enlace y sí devuelve 500 si SMTP falla.
+
+## 7. Diagnóstico y errores frecuentes
+**Antes de firmar**, solo en Development: `GET /api/equisigner/diagnostico/eclisoft` revisa las 8 credenciales `ECLISOFT*` del catálogo (existen, URL válida, URL con `/` final si lleva signuuid, usuario/contraseña/OTP) y dice a dónde apuntan: `SIMULADOR LOCAL`, `ECLISOFT REAL` o `MEZCLA` (esta última falla siempre). Con `?probar=true` además comprueba que cada URL responda y se **autentica de verdad** (solo el paso 1: no crea solicitudes ni envía OTP). Nunca devuelve contraseñas. Al arrancar, la API deja el mismo resumen en el log ("Diagnóstico Eclisoft: ...").
+
+La firma revisa **todas** las credenciales antes de llamar a Eclisoft, así que un error de configuración sale de inmediato y no deja nada creado en Eclisoft. Cada fallo queda en el log (`La firma de la solicitud {Guid} falló (...)`) y, en Development, también en la traza de consola.
+
+| Respuesta | Causa | Qué hacer |
+|---|---|---|
+| 400 `La configuración de ECLISOFT está incompleta o es incorrecta: [X] ...` | Falta una credencial, está inactiva/eliminada, la URL es inválida o no termina en `/`, o falta usuario/contraseña | Corregir esa fila de `Equisigner.CatalogoCredencial` (el mensaje dice cuál y por qué) |
+| 400 `No hay OTP para firmar` | La columna `Otp` de la credencial está vacía y el cliente no digitó código | Cargar `Otp` en la credencial o digitar el código recibido |
+| 400 `Fallo la autenticacion en ECLISOFT: HTTP 401 ...` | Usuario/contraseña de la credencial incorrectos | Revisar `Usuario`/`Contrasena` |
+| 400 `... HTTP 400 ...` al crear la solicitud | Eclisoft rechazó los datos del firmante (cédula, correo, celular, nombres) | Revisar la traza paso 2; los nombres "..." se avisan con `ATENCION` (cargar `MICROSERVICIOSCONSULTARCLIENTE` o enviar `cliente`) |
+| 400 `... rechazó la firma ... HTTP 4xx` | OTP o posición de firma inválidos | Revisar la traza paso 6 |
+| 503 `El servicio de firma electrónica no está disponible` | Sin conexión, URL inválida o tiempo agotado con Eclisoft | En Development la respuesta trae `detalle` (paso y URL); en el resto de ambientes está en el log |
+| 500 tras el paso 6 (`ECLISOFT firmó el documento pero no lo devolvió`) | Eclisoft firmó pero falló la descarga del PDF (paso 7) | Conciliar manualmente con el `signuuid` que indica el mensaje |
+
+Si el diagnóstico con `probar=true` da **403 HTML** en todas las URL, el servidor está rechazando peticiones sin `User-Agent`; el diagnóstico y el cliente de firma ya envían `User-Agent: Equisigner`. Un 403 que persista es un bloqueo de red (lista de IP permitidas / VPN).
 
 ## Limitaciones y hallazgos
 - **El simulador NO sustituye pruebas con Eclisoft real**: no valida certificados ni formatos de posición, el OTP es fijo y la "firma" es una marca.

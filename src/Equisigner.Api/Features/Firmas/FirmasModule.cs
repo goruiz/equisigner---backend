@@ -5,6 +5,7 @@ using Equisigner.Features.Firmas.CatalogoCredenciales.Editar;
 using Equisigner.Features.Firmas.CatalogoCredenciales.Eliminar;
 using Equisigner.Features.Firmas.CatalogoCredenciales.ObtenerCatalogoCredencialPorId;
 using Equisigner.Features.Firmas.CatalogoCredenciales.ObtenerTodosCatalogoCredenciales;
+using Equisigner.Features.Firmas.Diagnostico;
 using Equisigner.Features.Firmas.Certificado.Crear;
 using Equisigner.Features.Firmas.Certificado.Editar;
 using Equisigner.Features.Firmas.Certificado.Eliminar;
@@ -85,6 +86,7 @@ public static class FirmasModule
         services.AddOptions<FirmaPublicaOpciones>().Bind(configuracion.GetSection(FirmaPublicaOpciones.Seccion));
 
         services.AddScoped<ICatalogoCredencialesQueryService, CatalogoCredencialesQueryService>();
+        services.AddScoped<DiagnosticoEclisoftManejador>(); // diagnóstico de la configuración de ECLISOFT (solo Development)
 
         // Conversión HTML a PDF (Gotenberg). El cliente nombrado se configura en AddInfraestructura.
         services.AddScoped<IHtmlToPdfClient, HtmlToPdfClient>();
@@ -159,6 +161,9 @@ public static class FirmasModule
         grupoUsuarioPortal.MapCambiarEstadoUsuarioPortalPuntoEntrada();
         grupoUsuarioPortal.MapAsignarMenuUsuarioPortalPuntoEntrada();
         grupoUsuarioPortal.MapDesasignarMenuUsuarioPortalPuntoEntrada();
+
+        var grupoDiagnostico = api.MapGroup("/equisigner/diagnostico").WithTags("Equisigner - Diagnostico (solo Development)");
+        grupoDiagnostico.MapDiagnosticoEclisoftPuntoEntrada();
 
         var grupoEclisoft = api.MapGroup("/equisigner/eclisoft").WithTags("Equisigner - Eclisoft");
         grupoEclisoft.MapAutenticarEclisoftPuntoEntrada();

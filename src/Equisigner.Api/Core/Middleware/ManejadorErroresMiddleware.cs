@@ -9,11 +9,12 @@ namespace Equisigner.Core.Middleware;
 /// Captura las excepciones de dominio y las traduce a respuestas HTTP con el cuerpo <c>{ mensaje, errores? }</c>.
 /// Debe registrarse como el <strong>primer middleware</strong> del pipeline en <c>Program.cs</c>.
 /// </summary>
-public class ManejadorErroresMiddleware(RequestDelegate siguiente, ILogger<ManejadorErroresMiddleware> logger)
+public class ManejadorErroresMiddleware(RequestDelegate siguiente, ILogger<ManejadorErroresMiddleware> logger, IHostEnvironment? entorno = null)
 {
     private static readonly JsonSerializerOptions OpcionesJson = new()
     {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
     };
 
     public async Task InvokeAsync(HttpContext contexto)
@@ -47,6 +48,13 @@ public class ManejadorErroresMiddleware(RequestDelegate siguiente, ILogger<Manej
             case FirmaEnCursoException ex:
                 respuesta.StatusCode = (int)HttpStatusCode.ServiceUnavailable;
                 cuerpo = new { mensaje = ex.Message };
+                break;
+
+            case EclisoftNoDisponibleException ex:
+                // El detalle técnico (paso, URL, motivo) siempre va al log; en la respuesta solo se muestra en Development.
+                logger.LogError(ex.InnerException, "ECLISOFT no disponible: {Detalle}", ex.Detalle);
+                respuesta.StatusCode = (int)HttpStatusCode.ServiceUnavailable;
+                cuerpo = entorno?.IsDevelopment() == true ? new { mensaje = ex.Message, detalle = ex.Detalle } : new { mensaje = ex.Message, detalle = (string?)null };
                 break;
 
             case ValidacionAppException ex:

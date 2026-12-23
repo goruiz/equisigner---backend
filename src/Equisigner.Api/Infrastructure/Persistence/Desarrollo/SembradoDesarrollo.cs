@@ -66,11 +66,41 @@ public static class SembradoDesarrollo
 
             if (opciones.FirmaLocal.Habilitado)
                 await SembradoFirmaLocal.SembrarAsync(db, opciones.FirmaLocal, logger);
+
+            // El simulador solo se lanza si el catálogo de credenciales apunta a localhost; con un Eclisoft real no hace falta.
+            var destino = await RegistrarDiagnosticoEclisoftAsync(ambito.ServiceProvider, logger);
+            if (destino is not null && destino.StartsWith("SIMULADOR LOCAL", StringComparison.Ordinal))
+                SimuladorEclisoftLocal.IniciarSiCorresponde(app, opciones.FirmaLocal, logger);
+            else if (destino is not null)
+                logger.LogInformation("Simulador de Eclisoft: no se inicia porque las credenciales apuntan a otro destino ({Destino}).", destino);
         }
         catch (Exception ex)
         {
             // En desarrollo la API debe poder arrancar sin base de datos (p. ej. solo para revisar Swagger): se informa y se continúa.
             logger.LogError(ex, "No se pudo inicializar la base de datos de desarrollo (migraciones/siembra). La API continúa sin datos de ejemplo.");
+        }
+    }
+
+    /// <summary>Deja en el log si las credenciales de ECLISOFT están listas y a dónde apuntan (simulador o real), para detectar problemas al arrancar.</summary>
+    private static async Task<string> RegistrarDiagnosticoEclisoftAsync(IServiceProvider proveedor, ILogger logger)
+    {
+        try
+        {
+            var diagnostico = await proveedor.GetRequiredService<Equisigner.Features.Firmas.Diagnostico.DiagnosticoEclisoftManejador>().EjecutarAsync(probar: false);
+            if (diagnostico.Listo)
+            {
+                logger.LogInformation("Diagnóstico Eclisoft: credenciales completas. Destino: {Destino}. Para comprobar conexión y autenticación: GET /api/equisigner/diagnostico/eclisoft?probar=true", diagnostico.Destino);
+                return diagnostico.Destino;
+            }
+
+            logger.LogWarning("Diagnóstico Eclisoft: la firma NO está lista. Destino: {Destino}. Problemas:{Problemas}", diagnostico.Destino,
+                Environment.NewLine + string.Join(Environment.NewLine, diagnostico.Resumen.Select(r => "  - " + r)));
+            return diagnostico.Destino;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "No se pudo ejecutar el diagnóstico de Eclisoft al iniciar.");
+            return null;
         }
     }
 
