@@ -13,6 +13,7 @@ using Equisigner.Features.Firmas.Aplicacion;
 using Equisigner.Features.Firmas.CatalogoCredenciales;
 using Equisigner.Features.Firmas.Entidad;
 using Equisigner.Features.Firmas.Estado;
+using Equisigner.Features.Firmas.Notificaciones.Correo;
 using Equisigner.Features.Firmas.Notificaciones.EnviarNotificacionSolicitud;
 using Equisigner.Features.Firmas.Redireccion.EnviarRedireccionCrm;
 using Equisigner.Features.Firmas.Redireccion.EnviarRedireccionSolicitud;
@@ -263,7 +264,7 @@ public sealed class RechazarSolicitudPruebas
         constructor.WebHost.UseTestServer();
         constructor.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull);
         var credenciales = new CredencialesPrueba();
-        var notificacion = new EnviarNotificacionSolicitudManejador(fabrica, credenciales, NullLogger<EnviarNotificacionSolicitudManejador>.Instance);
+        var notificacion = new EnviarNotificacionSolicitudManejador(fabrica, credenciales, new CorreoNulo(), NullLogger<EnviarNotificacionSolicitudManejador>.Instance);
         var redireccion = new EnviarRedireccionSolicitudManejador(fabrica, null, NullLogger<EnviarRedireccionSolicitudManejador>.Instance);
         var crm = new EnviarRedireccionCrmManejador(credenciales, null, NullLogger<EnviarRedireccionCrmManejador>.Instance);
         constructor.Services.AddSingleton(new RechazarSolicitudManejador(fabrica, new RechazarSolicitudValidador(), notificacion, redireccion, crm));
@@ -272,6 +273,11 @@ public sealed class RechazarSolicitudPruebas
         web.MapGroup("/api/equisigner/solicitud").MapRechazarSolicitudPuntoEntrada();
         await web.StartAsync();
         return web;
+    }
+
+    private sealed class CorreoNulo : IServicioCorreo
+    {
+        public Task EnviarAsync(MensajeCorreo mensaje, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
     private sealed class CredencialesPrueba : ICatalogoCredencialesQueryService

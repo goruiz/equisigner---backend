@@ -9,14 +9,14 @@ Guía para recorrer el flujo completo (crear solicitud, abrir el enlace, firmar 
 | API | Backend (Development, LocalDB) | `src/Equisigner.Api` |
 | Página de firma | Frontend Angular, ruta pública `/firmar/:guid` | repo `equisigner---frontend` |
 | Eclisoft simulado | Mínima API que imita las 7 llamadas de Eclisoft | `tools/EclisoftSimulado` |
-| SMTP | **Servidor real con TLS** (no hay simulador de correo) | externo |
+| SMTP | **Servidor real con TLS** (Resend: `smtp.resend.com`; no hay simulador de correo) | externo |
 
 ## 1. Qué siembra el arranque en Development
 Con `Desarrollo:FirmaLocal:Habilitado=true` (activo en `appsettings.Development.json`; ponerlo en `false` para desactivarlo) la API inserta, de forma idempotente y solo en Development, en `Equisigner.CatalogoCredencial`:
 
 - Credenciales `ECLISOFT*` (autenticación, autenticación OTP, crear solicitud, subir documento, subir imagen, generar OTP, firmar, consultar firmado) apuntando por defecto al simulador (`http://localhost:5290`).
 - `EQUISIGNERFIRMASIMPLE` con la URL de la página de firma (`http://localhost:4200/firmar/`).
-- `ENVIOCORREOELECTRONICO` **solo si** configura `Smtp:Host` (ver paso 3). Sin él no hay correos, pero el resto del flujo funciona (los envíos son best-effort).
+- `ENVIOCORREOELECTRONICO` **solo si** configura `Desarrollo:FirmaLocal:Smtp:Host` (opcional y heredado: el correo se configura normalmente en la sección `Smtp`, ver paso 2). Sin correo configurado no hay envíos, pero el resto del flujo funciona (los envíos son best-effort).
 - Las 5 plantillas `PLANTILLACORREOELECTRONICO{SOLICITUD,FIRMADO,RECHAZADO,NOTIFICANTES,NOTIFICANTESEXITO}` con HTML genérico. Marcadores que reemplaza el código: `[NOMBRECLIENTE]`, `[ENTIDAD]`, `[DETALLE]` (texto de la entidad), `[LINK]` (enlace; vacío en firmado/rechazado), `[EMAIL]`, `[EMAILSOLICITANTE]` (destinatario), `[USUARIO]` (código de la solicitud).
 - La aplicación "Pruebas de firma local" y dos entidades: **"Contrato de prueba"** (`Codigo` `PRUEBA_SIN_OTP`, sin OTP) y **"Contrato de prueba con OTP"** (`PRUEBA_CON_OTP`). Sus `Guid` salen de `GET /api/equisigner/entidad` (campo `codigo`). Además se asegura el catálogo base de estados y tipos. Para pruebas de certificado no hace falta ninguna fila: el flujo no consulta la tabla `Certificado`.
 
@@ -25,16 +25,29 @@ No sobrescribe filas existentes salvo que active `Desarrollo:FirmaLocal:Sobrescr
 ## 2. Secretos (nunca en el repositorio)
 Use user-secrets (proyecto `Equisigner.Api`) o variables de entorno `Seccion__Clave`:
 
+### Correo con Resend (sección `Smtp`)
+`appsettings.json` ya trae `Host=smtp.resend.com`, `Puerto=465`, `Usuario=resend`. Solo faltan la API key y el remitente:
+
 ```powershell
 cd src/Equisigner.Api
-dotnet user-secrets set "Desarrollo:FirmaLocal:Smtp:Host" "smtp.gmail.com"
-dotnet user-secrets set "Desarrollo:FirmaLocal:Smtp:Puerto" "587"
-dotnet user-secrets set "Desarrollo:FirmaLocal:Smtp:Usuario" "<su-cuenta>@gmail.com"
-dotnet user-secrets set "Desarrollo:FirmaLocal:Smtp:Contrasena" "<contraseña de aplicación>"
-dotnet user-secrets set "Desarrollo:FirmaLocal:Smtp:Remitente" "<su-cuenta>@gmail.com"   # opcional; por defecto el usuario
+dotnet user-secrets set "Smtp:Contrasena" "<API key de Resend (re_...)>"
+dotnet user-secrets set "Smtp:Remitente" "firmas@<su-dominio-verificado>"   # con Resend debe ser de un dominio verificado (o onboarding@resend.dev solo para pruebas)
+dotnet user-secrets set "Smtp:NombreRemitente" "Equisigner"                  # opcional
 ```
 
-El código fuerza `EnableSsl = true`, así que el servidor debe ofrecer TLS (Gmail con **contraseña de aplicación**, Mailtrap, etc.). Un servidor SMTP local sin TLS (MailHog, smtp4dev sin TLS) **no funciona** y no se modificó el código para permitirlo. El remitente sale del campo `Otp` de la credencial (o el usuario si está vacío).
+En otros entornos use variables de entorno: `Smtp__Contrasena`, `Smtp__Remitente`. TLS siempre: 465 y 2465 usan TLS implícito; 587, 2587 y 25 usan STARTTLS (no se envía nunca en claro). Si `Smtp:Host` y `Smtp:Contrasena` no están completos, se usa como respaldo la credencial `ENVIOCORREOELECTRONICO` del catálogo (`Url`=host, `Token`=puerto, `Usuario`/`Contrasena`, `Otp`=remitente).
+
+**Probar el envío** (solo Development, tras arrancar la API): `POST /api/equisigner/diagnostico/correo?destino=<su-correo>`. Responde `{ enviado: true }` o 502 con el error exacto (autenticación, remitente no verificado, etc.). Resend limita el ritmo de envío (por defecto ~2 peticiones/s); en lotes masivos grandes puede rechazar correos y el fallo queda en el log.
+
+Alternativa heredada (opcional): sembrar la credencial SMTP del catálogo en Development:
+
+```powershell
+dotnet user-secrets set "Desarrollo:FirmaLocal:Smtp:Host" "smtp.gmail.com"        # opcional: siembra la credencial ENVIOCORREOELECTRONICO (respaldo)
+dotnet user-secrets set "Desarrollo:FirmaLocal:Smtp:Puerto" "587"
+dotnet user-secrets set "Desarrollo:FirmaLocal:Smtp:Usuario" "<su-cuenta>@gmail.com"
+dotnet user-secrets set "Desarrollo:FirmaLocal:Smtp:Contrasena" "<contraseña>"
+dotnet user-secrets set "Desarrollo:FirmaLocal:Smtp:Remitente" "<su-cuenta>@gmail.com"   # opcional; por defecto el usuario
+```
 
 Eclisoft **real**: defina `Desarrollo:FirmaLocal:Eclisoft:Usuario`, `:Contrasena`, `:Otp` y, para cada operación, la URL completa en `Desarrollo:FirmaLocal:Eclisoft:Urls:{Autenticacion|CrearSolicitud|SubirDocumento|SubirImagen|GenerarOtp|FirmarDocumento|ConsultarDocumentoFirmado}` (las que reciben signuuid terminan en `/`), más `Sobrescribir=true` la primera vez.
 

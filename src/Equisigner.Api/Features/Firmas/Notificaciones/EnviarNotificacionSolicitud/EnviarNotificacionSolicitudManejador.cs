@@ -1,9 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Equisigner.Features.Firmas.CatalogoCredenciales;
+using Equisigner.Features.Firmas.Notificaciones.Correo;
 using Equisigner.Infrastructure.Persistence;
-using System.Net;
-using System.Net.Mail;
 
 namespace Equisigner.Features.Firmas.Notificaciones.EnviarNotificacionSolicitud;
 
@@ -16,13 +15,13 @@ namespace Equisigner.Features.Firmas.Notificaciones.EnviarNotificacionSolicitud;
 public class EnviarNotificacionSolicitudManejador(
     IFabricaContextoBaseDatos fabricaContexto,
     ICatalogoCredencialesQueryService catalogoCredencialesQueryService,
+    IServicioCorreo servicioCorreo,
     ILogger<EnviarNotificacionSolicitudManejador> logger) : IEnvioNotificacionSolicitud
 {
-    private const string IdentificadorCredencialEnvioCorreo = "ENVIOCORREOELECTRONICO";
-
     /// <summary>Intenta enviar la notificacion sin interrumpir el flujo que la origina.</summary>
     public async Task EjecutarAsync(EnviarNotificacionSolicitudSolicitudDto solicitud, CancellationToken cancellationToken = default)
     {
+        Console.WriteLine($"[CORREO-DEBUG] >>> Notificacion solicitud={solicitud.SolicitudId} plantilla={solicitud.IdentificadorPlantilla} email='{solicitud.Email}' notificantes='{solicitud.EmailNotificantes}' archivos={solicitud.Archivos?.Count ?? 0}");
         try
         {
             await EnviarConConfirmacionAsync(solicitud, cancellationToken);
@@ -53,12 +52,13 @@ public async Task EnviarConConfirmacionAsync(EnviarNotificacionSolicitudSolicitu
 
 private async Task EnviarCorreoAsync(EnviarNotificacionSolicitudSolicitudDto solicitud, string destinatario, string identificadorPlantilla, List<byte[]>? archivos, CancellationToken cancellationToken)
 {
+    Console.WriteLine($"[CORREO-DEBUG] Buscando plantilla '{identificadorPlantilla}' para destinatario '{destinatario}'...");
     var plantilla = await catalogoCredencialesQueryService.BuscarPorIdentificadorAsync(identificadorPlantilla, cancellationToken);
-    var credencialesCorreo = await catalogoCredencialesQueryService.BuscarPorIdentificadorAsync(IdentificadorCredencialEnvioCorreo, cancellationToken);
+    Console.WriteLine($"[CORREO-DEBUG] Plantilla encontrada={plantilla is not null}, HTML={(plantilla?.PlantillaHtml?.Length ?? 0)} chars");
 
-    if (plantilla?.PlantillaHtml is null || credencialesCorreo is null)
+    if (plantilla?.PlantillaHtml is null)
     {
-        throw new InvalidOperationException($"No se puede enviar la notificacion de la solicitud {solicitud.SolicitudId}: falta la plantilla '{identificadorPlantilla}' o la credencial '{IdentificadorCredencialEnvioCorreo}'.");
+        throw new InvalidOperationException($"No se puede enviar la notificacion de la solicitud {solicitud.SolicitudId}: falta la plantilla '{identificadorPlantilla}'.");
     }
 
     await using var dbContext = await fabricaContexto.CrearDbContextEquisignerAsync();
@@ -100,46 +100,14 @@ private async Task EnviarCorreoAsync(EnviarNotificacionSolicitudSolicitudDto sol
         .Replace("[EMAILSOLICITANTE]", destinatario)
         .Replace("[USUARIO]", solicitud.Codigo ?? string.Empty);
 
-    using var mensaje = new MailMessage
-    {
-        IsBodyHtml = true,
-        SubjectEncoding = System.Text.Encoding.UTF8,
-        BodyEncoding = System.Text.Encoding.UTF8,
-        Priority = MailPriority.Normal,
-        Subject = asunto,
-        Body = cuerpo,
-        From = new MailAddress(credencialesCorreo.Otp ?? credencialesCorreo.Usuario ?? string.Empty)
-    };
-
-    AgregarDestinatarios(mensaje, destinatario);
-
+    List<AdjuntoCorreo>? adjuntos = null;
     if (identificadorPlantilla == "PLANTILLACORREOELECTRONICOFIRMADO" && archivos is not null)
     {
-        var contador = 0;
-        foreach (var archivo in archivos)
-        {
-            contador++;
-            var nombreArchivo = $"{solicitud.Identificacion} - {entidad.Descripcion}{contador}.pdf";
-            mensaje.Attachments.Add(new Attachment(new MemoryStream(archivo), nombreArchivo) { ContentId = nombreArchivo });
-        }
+        adjuntos = archivos
+            .Select((archivo, indice) => new AdjuntoCorreo($"{solicitud.Identificacion} - {entidad.Descripcion}{indice + 1}.pdf", archivo))
+            .ToList();
     }
 
-    using var clienteSmtp = new SmtpClient(credencialesCorreo.Url)
-    {
-        Port = int.TryParse(credencialesCorreo.Token, out var puerto) ? puerto : 587,
-        EnableSsl = true,
-        Timeout = 100000,
-        Credentials = new NetworkCredential(credencialesCorreo.Usuario, credencialesCorreo.Contrasena)
-    };
-
-    await clienteSmtp.SendMailAsync(mensaje, cancellationToken);
+    await servicioCorreo.EnviarAsync(new MensajeCorreo(destinatario, asunto, cuerpo, adjuntos), cancellationToken);
 }
-
-    private static void AgregarDestinatarios(MailMessage mensaje, string correos)
-    {
-        foreach (var correo in correos.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            mensaje.To.Add(correo);
-        }
-    }
 }

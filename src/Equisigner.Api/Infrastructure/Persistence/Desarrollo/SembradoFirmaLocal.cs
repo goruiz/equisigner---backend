@@ -138,7 +138,7 @@ public static class SembradoFirmaLocal
         var s = o.Smtp;
         if (string.IsNullOrWhiteSpace(s.Host))
         {
-            logger?.LogWarning("Desarrollo:FirmaLocal:Smtp:Host no está configurado: no se siembra ENVIOCORREOELECTRONICO y los correos no se enviarán (el flujo de firma continúa). Ver docs/PRUEBA_FIRMA_LOCAL.md.");
+            logger?.LogInformation("Desarrollo:FirmaLocal:Smtp:Host no está configurado: no se siembra ENVIOCORREOELECTRONICO. Los correos usan la sección Smtp (Smtp:Contrasena = API key); si tampoco está completa no se enviarán (el flujo de firma continúa). Ver docs/PRUEBA_FIRMA_LOCAL.md.");
             return 0;
         }
 

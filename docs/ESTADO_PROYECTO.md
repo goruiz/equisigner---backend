@@ -28,7 +28,7 @@ Aplicación independiente: frontend, backend y base de datos SQL Server propios.
 - D-03: API SIN autenticación por ahora. Documentarlo siempre como riesgo.
 - D-26: PDFsharp fijado en 6.2.4 (6.5.1 exigía licencia y rompía `POST /api/equisigner/solicitud`); cubierto por `ValidacionPdfPruebas`.
 - D-27 a D-30: códigos estables de catálogo, contrato HTTP sin duplicados, documentos solo en el almacén, sincronización de clientes tolerante (ver `DECISIONES.md`).
-- SMTP: el código fuerza `EnableSsl=true`; no cambiar sin decidirlo.
+- SMTP: MailKit; TLS siempre (465/2465 implícito, resto STARTTLS). Configuración en la sección `Smtp` (Resend); respaldo: credencial `ENVIOCORREOELECTRONICO`.
 
 ## 5. Estado actual
 **Verificado**
@@ -44,7 +44,7 @@ Aplicación independiente: frontend, backend y base de datos SQL Server propios.
 
 ## 6. Pendientes priorizados
 1. Credenciales Eclisoft (ambiente de pruebas): URLs por paso, usuario, contraseña, tokens (las da la empresa). Se cargan en `Equisigner.CatalogoCredencial` por user-secrets o variables de entorno, con el sembrado de Development.
-2. SMTP real con TLS (p. ej. Gmail con contraseña de aplicación).
+2. Verificar la entrega real con Resend: cargar `Smtp:Contrasena`/`Smtp:Remitente` y llamar a `POST /api/equisigner/diagnostico/correo?destino=...`.
 3. Prueba E2E con servicios reales: crear solicitud, recibir correo, firmar en `/firmar/{guid}`, descargar firmado desde la consulta.
 4. Prueba E2E en navegador del portal y de la página de firma contra backend real (p. ej. Playwright).
 5. Tests de integración contra SQL Server real (Testcontainers o LocalDB).

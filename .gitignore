@@ -7,3 +7,6 @@ TestResults/
 .idea/
 appsettings.*.local.json
 .env
+
+# Datos generados en desarrollo (PDF de siembra, archivos de firma masiva)
+src/Equisigner.Api/data/

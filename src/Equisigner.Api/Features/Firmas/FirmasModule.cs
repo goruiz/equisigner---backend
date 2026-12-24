@@ -20,6 +20,7 @@ using Equisigner.Features.Firmas.Cliente.SincronizarClienteDesdeMicroservicio;
 using Equisigner.Features.Firmas.Entidad.ObtenerTodosEntidades;
 using Equisigner.Features.Firmas.FirmaPublica;
 using Equisigner.Features.Firmas.Estado.ObtenerTodosEstados;
+using Equisigner.Features.Firmas.Notificaciones.Correo;
 using Equisigner.Features.Firmas.Notificaciones.EnviarNotificacionSolicitud;
 using Equisigner.Features.Firmas.Solicitud.AnularSolicitud;
 using Equisigner.Features.Firmas.Solicitud.BuscarSolicitudes;
@@ -108,6 +109,10 @@ public static class FirmasModule
         services.AddScoped<IGestorDocumentalSubidaClient, GestorDocumentalSubidaClient>();       // gestor documental (subida)
         services.AddScoped<IConsultaCrmClient, ConsultaCrmClient>();                             // consulta CRM
 
+        // Correo SMTP (MailKit): sección "Smtp" y, si no está completa, credencial ENVIOCORREOELECTRONICO del catálogo.
+        services.AddOptions<CorreoOpciones>().Bind(configuracion.GetSection(CorreoOpciones.Seccion));
+        services.AddScoped<IServicioCorreo, ServicioCorreoSmtp>();
+
         // El manejador de notificaciones se expone también por su contrato.
         services.AddScoped<IEnvioNotificacionSolicitud>(sp => sp.GetRequiredService<EnviarNotificacionSolicitudManejador>());
 
@@ -164,6 +169,7 @@ public static class FirmasModule
 
         var grupoDiagnostico = api.MapGroup("/equisigner/diagnostico").WithTags("Equisigner - Diagnostico (solo Development)");
         grupoDiagnostico.MapDiagnosticoEclisoftPuntoEntrada();
+        grupoDiagnostico.MapDiagnosticoCorreoPuntoEntrada();
 
         var grupoEclisoft = api.MapGroup("/equisigner/eclisoft").WithTags("Equisigner - Eclisoft");
         grupoEclisoft.MapAutenticarEclisoftPuntoEntrada();
